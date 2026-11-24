@@ -108,7 +108,7 @@ export default function AnalysisHistoryScreen() {
               actionLabel="Mulai Analisis"
               onAction={() => router.push('/analysis/new')}
             />
-          ) : null
+          ) : undefined
         }
         showsVerticalScrollIndicator={false}
       />

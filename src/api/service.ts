@@ -1,10 +1,10 @@
 import type {
   Analysis,
   AnalysisQuota,
-  AnalysisResult,
   AppNotification,
   AuthResult,
   Category,
+  NotificationPreferences,
   PaymentRequest,
   Product,
   Subscription,
@@ -75,6 +75,17 @@ export interface TrendPreneurService {
   deleteAccount(): Promise<void>;
   getNotifications(): Promise<AppNotification[]>;
   markNotificationRead(id: string): Promise<void>;
+
+  // Push & Device Notifications
+  // [REQUIREMENT: Task 01 - Send Token to Server]
+  registerDevice(input: {
+    pushToken: string;
+    tokenType: 'expo' | 'simulated';
+    platform: 'ios' | 'android';
+  }): Promise<void>;
+  unregisterDevice(pushToken: string): Promise<void>;
+  getNotificationPreferences(): Promise<NotificationPreferences>;
+  updateNotificationPreferences(p: Partial<NotificationPreferences>): Promise<NotificationPreferences>;
 
   // Subscription
   getSubscription(): Promise<Subscription>;

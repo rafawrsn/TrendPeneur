@@ -17,6 +17,20 @@ import { ToastProvider } from '@/src/components/ui/Toast';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { useSessionStore } from '@/src/stores/session';
 import { useUiStore } from '@/src/stores/ui';
+import { setupNotificationHandler } from '@/src/push/notifications';
+import { usePushRegistration } from '@/src/push/usePushRegistration';
+import { useNotificationResponse } from '@/src/push/useNotificationResponse';
+
+// [REQUIREMENT: Task 01 - Register Device for Notification]
+setupNotificationHandler();
+
+function PushNotificationObserver() {
+  // [REQUIREMENT: Task 01 - Register Device for Notification]
+  usePushRegistration();
+  // [REQUIREMENT: Task 03 - Handle Notification Response]
+  useNotificationResponse();
+  return null;
+}
 
 SplashScreen.preventAutoHideAsync();
 
@@ -78,6 +92,7 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <ErrorBoundary>
             <ToastProvider>
+              <PushNotificationObserver />
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="auth" options={{ headerShown: false }} />
@@ -85,13 +100,8 @@ export default function RootLayout() {
                 <Stack.Screen name="search" options={{ headerShown: false, presentation: 'modal' }} />
                 <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'card' }} />
                 <Stack.Screen name="notifications" options={{ headerShown: false, presentation: 'card' }} />
+                <Stack.Screen name="push-lab" options={{ headerShown: false, presentation: 'card' }} />
                 <Stack.Screen name="help" options={{ headerShown: false, presentation: 'card' }} />
-                <Stack.Screen name="premium" options={{ headerShown: false }} />
-                <Stack.Screen name="analysis" options={{ headerShown: false }} />
-                <Stack.Screen name="product" options={{ headerShown: false }} />
-                <Stack.Screen name="category" options={{ headerShown: false }} />
-                <Stack.Screen name="profile" options={{ headerShown: false }} />
-                <Stack.Screen name="legal" options={{ headerShown: false }} />
 
                 <Stack.Screen
                   name="camera"

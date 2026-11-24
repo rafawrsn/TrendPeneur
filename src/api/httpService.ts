@@ -5,6 +5,7 @@ import type {
   AppNotification,
   AuthResult,
   Category,
+  NotificationPreferences,
   PaymentRequest,
   Product,
   Subscription,
@@ -185,6 +186,37 @@ export class HttpTrendPreneurService implements TrendPreneurService {
 
   async markNotificationRead(id: string): Promise<void> {
     await request(`/me/notifications/${id}/read`, { method: 'PATCH' });
+  }
+
+  // [REQUIREMENT: Task 01 - Send Token to Server]
+  async registerDevice(input: {
+    pushToken: string;
+    tokenType: 'expo' | 'simulated';
+    platform: 'ios' | 'android';
+  }): Promise<void> {
+    await request('/devices', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async unregisterDevice(pushToken: string): Promise<void> {
+    await request(`/devices/${encodeURIComponent(pushToken)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getNotificationPreferences(): Promise<NotificationPreferences> {
+    return request('/me/notification-preferences');
+  }
+
+  async updateNotificationPreferences(
+    p: Partial<NotificationPreferences>
+  ): Promise<NotificationPreferences> {
+    return request('/me/notification-preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(p),
+    });
   }
 
   async getSubscription(): Promise<Subscription> {

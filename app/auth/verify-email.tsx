@@ -18,7 +18,7 @@ export default function VerifyEmailScreen() {
   const { setUser, setTokens } = useSessionStore();
   const [code, setCode] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
-  const refs = useRef<(TextInput | null)[]>([]);
+  const refs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
 
   const handleCodeChange = (index: number, value: string) => {
     if (value.length > 1) return;

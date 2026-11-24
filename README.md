@@ -1,14 +1,19 @@
 # TrendPreneur Mobile App
 
-TrendPreneur adalah aplikasi mobile (React Native / Expo + Expo Router + TypeScript) yang membantu calon pengusaha menemukan produk tren, melihat riwayat dan proyeksi grafik tren tahunan, serta mendapatkan analisis ketahanan produk 5–10 tahun ke depan berbasis AI yang disesuaikan dengan modal usaha.
+TrendPreneur adalah aplikasi mobile (React Native / Expo SDK 58 + Expo Router + TypeScript) yang membantu calon pengusaha menemukan produk tren, melihat riwayat dan proyeksi grafik tren tahunan, serta mendapatkan analisis ketahanan produk 5–10 tahun ke depan berbasis AI yang disesuaikan dengan modal usaha.
 
 ---
 
 ## Memulai Cepat (Quick Start)
 
 ### 1. Prasyarat
-- Node.js >= 18
-- npm atau yarn
+- **Node.js**: Versi LTS genap yang didukung:
+  - `>= 22.13.0` (lini v22)
+  - `>= 24.3.0` (lini v24)
+  - Atau `>= 26.0.0`
+  *(Catatan: Rilis versi bernomor ganjil seperti Node 23 atau Node 25 tidak didukung oleh Expo SDK 58).*
+- **Expo Go (iOS / Android)**: Versi Expo Go terbaru di iOS App Store hanya mendukung **Expo SDK 58**.
+- **npm** atau **yarn**
 
 ### 2. Instalasi
 ```bash
@@ -46,7 +51,7 @@ EXPO_PUBLIC_DEV_ADMIN_KEY=dev-admin-secret-key
 
 ## Matriks Hak Akses (Access Matrix)
 
-| Peran | Beranda & Cari Produk | Peluang Sekitar (LBS & Peta) | Grafik Tren & Detail | Modal & Profil | Paywall & Pembayaran | Notifikasi | AI Analyst (Baru & Riwayat) |
+| Peran | Beranda & Cari Produk | Peluang Sekitar (LBS & Peta) | Grafik Tren & Detail | Modal & Profil | Paywall & Pembayaran | Notifikasi & Push Lab | AI Analyst (Baru & Riwayat) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Guest (Tamu)** | ✅ | ✅ | ✅ | ❌ (ke Login) | ❌ (ke Login) | ❌ (ke Login) | ❌ (ke Login) |
 | **Free User** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ (ke Paywall) |
@@ -85,6 +90,27 @@ Komponen berikut berstatus **placeholder / demo** dan perlu disesuaikan sebelum 
 5. Pada layar **Status Pembayaran**, panel **Simulasi Admin (hanya demo)** akan muncul:
    - Klik **Tolak**: Pilih alasan penolakan -> status menjadi ditolak -> tombol **Unggah Ulang Bukti** aktif (maks. 3 kali).
    - Klik **Setujui**: Status disetujui -> akun menjadi Premium aktif -> notifikasi konfirmasi dikirim.
+
+---
+
+## Fitur Push Notification & Lab Simulator (Sprint 09)
+
+Fitur Push Notification mengimplementasikan alur lengkap integrasi push service sesuai silabus Pemrograman Mobile Week 11:
+1. **Registrasi Perangkat & Push Token (Task 01)**:
+   - Permintaan runtime permission melalui dialog penjelasan (*pre-permission sheet*).
+   - Pengaturan Android Notification Channels (`trend_alerts` dan `analysis`).
+   - Pengambilan push token: otomatis mendeteksi ketersediaan EAS Project ID dan perangkat fisik, dengan *simulated token fallback* jika berjalan pada emulator atau Android Expo Go.
+   - Pendaftaran push token ke server aplikasi (mockService / backend API).
+2. **Pemicu & Pengiriman Notifikasi (Task 02)**:
+   - Pemicu otomatis: saat hasil analisis AI berstatus `COMPLETED`, notifikasi push dikirimkan ke perangkat pengguna.
+   - Pemicu manual: melalui layar **Simulator Admin (Push Lab)** (`/push-lab`) dengan dukungan jeda pengiriman (1s, 5s, 15s) untuk demo skenario foreground, background, dan cold start.
+   - Filter preferensi: menghormati pengaturan toggle pengguna di menu Pengaturan.
+3. **Respon Notifikasi & Deep Linking (Task 03)**:
+   - Penanganan respons di seluruh lifecycle (Foreground, Background, dan Terminated/Cold Start).
+   - Resolusi target dengan *Strict Regex Allowlist* (`/product/[slug]` dan `/analysis/[id]`).
+   - Sinkronisasi dengan daftar notifikasi in-app pada layar `/notifications`.
+
+Dokumentasi lengkap dan panduan demo 7-langkah tersedia di: [docs/PUSH_SPRINT09.md](file:///Users/muhammadarifin/projects/TrendPeneur/docs/PUSH_SPRINT09.md).
 
 ---
 
@@ -148,3 +174,27 @@ curl -X POST http://localhost:4000/api/v1/analyses \
 curl -X GET http://localhost:4000/api/v1/analyses/<ANALYSIS_ID> \
   -H "Authorization: Bearer <ACCESS_TOKEN>"
 ```
+
+---
+
+## Catatan Upgrade SDK 58
+
+Aplikasi telah diperbarui dari Expo SDK 54 ke **Expo SDK 58** (`expo@^58.0.0`, `react@19.3.0`, `react-native@0.88.1`, `typescript@~6.0.3`, `expo-router@~58.0.0`) dengan perubahan minimal (*minimal changes*):
+
+### Alasan Upgrade
+1. **Dukungan Klien Expo Go**: Versi terbaru Expo Go di Apple App Store mewajibkan proyek berjalan di Expo SDK 58 agar dapat dijalankan langsung di perangkat fisik iOS.
+2. **Adopsi New Architecture**: Expo SDK 58 mengaktifkan New Architecture secara default untuk performa rendering dan bridge-less execution yang lebih optimal.
+
+### Ringkasan Perubahan Teknis
+- **Expo Router (`app/_layout.tsx`)**: Menghapus 6 entri `<Stack.Screen name="...">` untuk folder tanpa `_layout.tsx` (`premium`, `analysis`, `product`, `category`, `profile`, `legal`) guna menghilangkan peringatan rute Metro `[Layout children]: No route named ... exists in nested children`. Seluruh concrete route anak (`premium/payment`, `analysis/[id]`, dsb.) tetap terlayani secara otomatis melalui konfigurasi `screenOptions={{ headerShown: false }}`.
+- **Konfigurasi Proyek (`app.json`)**: Menghapus opsi `newArchEnabled: true` yang usang karena New Architecture kini aktif secara default pada SDK 58.
+- **Dependensi Kerja**: Memasang `react-native-worklets` sebagai peer dependency resmi dari `react-native-reanimated@4.7.1`.
+- **Kesesuaian Tipe TypeScript 6 & React 19**:
+  - Menyesuaikan prop `ListEmptyComponent` pada `FlatList` agar menggunakan `undefined` alih-alih `null` sesuai strict typing RN 0.88.
+  - Memperbarui pengetikan ref `TextInput` menggunakan `React.ComponentRef<typeof TextInput>`.
+  - Mengganti `StyleSheet.absoluteFillObject` dengan `StyleSheet.absoluteFill`.
+  - Mengalihkan komponen `StatusBar` di `app/camera.tsx` ke pustaka `expo-status-bar`.
+- **Integritas Fitur Sprint Sebelumnya**:
+  - Modul **Week 10 (Location-Based Services)**: `expo-location` dan `react-native-maps` tetap berfungsi dengan konfigurasi izin lokasi dan geofencing yang identik.
+  - Modul **Week 11 (Push Notification)**: `expo-notifications`, `expo-device`, simulasi token, channel Android, dan penanganan tap response/deep link tetap utuh sesuai rancangan arsitektur.
+

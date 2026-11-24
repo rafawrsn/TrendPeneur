@@ -2,12 +2,13 @@ import type { TrendPreneurService } from './service';
 import {
   type Analysis,
   type AnalysisQuota,
-  type AnalysisResult,
   type AppNotification,
   type AuthResult,
   type Category,
+  type NotificationPreferences,
   type PaymentRequest,
   type Product,
+  type PushPayload,
   type Subscription,
   type TrendRange,
   type TrendSeries,
@@ -42,6 +43,7 @@ import {
 } from '../mock/store';
 import { PLAN, AI_DAILY_QUOTA, PAYMENT_EXPIRY_HOURS, MAX_REUPLOADS, PROOF_MAX_BYTES } from '../config/plan';
 import { getCapitalBandLabel } from '../config/constants';
+import { sendPush } from '../push/mockPushServer';
 
 function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms + Math.random() * 400));
@@ -232,6 +234,10 @@ export class MockTrendPreneurService implements TrendPreneurService {
     const s = getState();
     const rec = s.users.find((u) => u.id === s.currentUserId);
     if (rec) rec.refreshToken = null;
+    if (s.currentUserId) {
+      // Clean up registered devices on logout
+      s.devices = (s.devices ?? []).filter((d) => d.userId !== s.currentUserId);
+    }
     s.currentUserId = null;
     s.accessToken = null;
     setState(() => {});
@@ -278,6 +284,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     s.payments = s.payments.filter((p) => p.userId !== rec.id);
     s.analyses = s.analyses.filter((a) => a.userId !== rec.id);
     s.notifications = s.notifications.filter((n) => n.userId !== rec.id);
+    s.devices = (s.devices ?? []).filter((d) => d.userId !== rec.id);
+    s.preferences = (s.preferences ?? []).filter((p) => p.userId !== rec.id);
     setState(() => {});
   }
 
@@ -297,6 +305,126 @@ export class MockTrendPreneurService implements TrendPreneurService {
     const n = s.notifications.find((n) => n.id === id);
     if (n) n.read = true;
     setState(() => {});
+  }
+
+  // [REQUIREMENT: Task 01 - Send Token to Server]
+  async registerDevice(input: {
+    pushToken: string;
+    tokenType: 'expo' | 'simulated';
+    platform: 'ios' | 'android';
+  }): Promise<void> {
+    await delay(100);
+    const rec = getCurrentUser();
+    if (!rec) throw new ApiError('UNAUTHENTICATED', 'Silakan masuk untuk mendaftarkan perangkat.');
+    const s = getState();
+    if (!s.devices) s.devices = [];
+    // Ensure token is unique: remove any existing entry for this token
+    s.devices = s.devices.filter((d) => d.pushToken !== input.pushToken);
+    s.devices.push({
+      pushToken: input.pushToken,
+      tokenType: input.tokenType,
+      platform: input.platform,
+      userId: rec.id,
+      createdAt: new Date().toISOString(),
+    });
+    setState(() => {});
+  }
+
+  async unregisterDevice(pushToken: string): Promise<void> {
+    await delay(100);
+    const rec = getCurrentUser();
+    if (!rec) throw new ApiError('UNAUTHENTICATED');
+    const s = getState();
+    if (!s.devices) s.devices = [];
+    s.devices = s.devices.filter((d) => d.pushToken !== pushToken || d.userId !== rec.id);
+    setState(() => {});
+  }
+
+  async getNotificationPreferences(): Promise<NotificationPreferences> {
+    await delay(100);
+    const rec = getCurrentUser();
+    if (!rec) throw new ApiError('UNAUTHENTICATED');
+    const s = getState();
+    if (!s.preferences) s.preferences = [];
+    const p = s.preferences.find((pref) => pref.userId === rec.id);
+    if (!p) {
+      return { trendAlerts: true, analysisReady: true };
+    }
+    return { trendAlerts: p.trendAlerts, analysisReady: p.analysisReady };
+  }
+
+  async updateNotificationPreferences(
+    p: Partial<NotificationPreferences>
+  ): Promise<NotificationPreferences> {
+    await delay(100);
+    const rec = getCurrentUser();
+    if (!rec) throw new ApiError('UNAUTHENTICATED');
+    const s = getState();
+    if (!s.preferences) s.preferences = [];
+    let existing = s.preferences.find((pref) => pref.userId === rec.id);
+    if (!existing) {
+      existing = { userId: rec.id, trendAlerts: true, analysisReady: true };
+      s.preferences.push(existing);
+    }
+    if (typeof p.trendAlerts === 'boolean') existing.trendAlerts = p.trendAlerts;
+    if (typeof p.analysisReady === 'boolean') existing.analysisReady = p.analysisReady;
+    setState(() => {});
+    return { trendAlerts: existing.trendAlerts, analysisReady: existing.analysisReady };
+  }
+
+  // [REQUIREMENT: Task 01 - Send Token to Server & Delivery SYNC]
+  /**
+   * Internal push delivery method:
+   * (1) Respects user's notification preferences (if disabled, returns empty token list)
+   * (2) Saves an entry to the user's in-app notification list (including data) so it appears in app/notifications.tsx (SYNC)
+   * (3) Returns the list of target device tokens for delivery
+   */
+  deliverPush(userIdOrPayload: string | PushPayload, maybePayload?: PushPayload): string[] {
+    const s = getState();
+    let userId: string;
+    let payload: PushPayload;
+    if (typeof userIdOrPayload === 'string') {
+      userId = userIdOrPayload;
+      payload = maybePayload!;
+    } else {
+      const cur = getCurrentUser();
+      if (!cur) return [];
+      userId = cur.id;
+      payload = userIdOrPayload;
+    }
+
+    if (!s.preferences) s.preferences = [];
+    const prefs = s.preferences.find((p) => p.userId === userId) ?? {
+      trendAlerts: true,
+      analysisReady: true,
+    };
+
+    // (1) Respects preferences
+    if (payload.data.type === 'trend_alert' && !prefs.trendAlerts) {
+      return [];
+    }
+    if (payload.data.type === 'analysis_ready' && !prefs.analysisReady) {
+      return [];
+    }
+
+    // (2) Save entry to in-app notification list so it appears in app/notifications.tsx (SYNC)
+    if (!s.notifications) s.notifications = [];
+    s.notifications.push({
+      id: generateId('ntf'),
+      userId,
+      type: payload.data.type,
+      title: payload.title,
+      body: payload.body,
+      read: false,
+      createdAt: new Date().toISOString(),
+      data: payload.data,
+    });
+    setState(() => {});
+
+    // (3) Return list of target device tokens
+    if (!s.devices) s.devices = [];
+    const userDevices = s.devices.filter((d) => d.userId === userId);
+    return userDevices.map((d) => d.pushToken);
   }
 
   // ---------- Subscription ----------
@@ -661,6 +789,27 @@ export class MockTrendPreneurService implements TrendPreneurService {
           resetQuotaIfNeeded();
           s2.quotaUsedToday++;
           setState(() => {});
+
+          // [REQUIREMENT: Automatic Trigger - Analysis Ready Push]
+          const analysisPayload: PushPayload = {
+            title: 'Analisis AI Selesai',
+            body: `Hasil analisis ketahanan produk "${product.name}" sudah siap dilihat.`,
+            data: {
+              type: 'analysis_ready',
+              screen: 'analysis',
+              id: a2.id,
+            },
+          };
+          const targetTokens = this.deliverPush(rec.id, analysisPayload);
+          if (targetTokens.length > 0) {
+            sendPush({
+              tokens: targetTokens,
+              payload: analysisPayload,
+              delaySeconds: 1,
+            }).catch((err) => {
+              console.warn('[Push] Error delivering automatic analysis push:', err);
+            });
+          }
         } catch {
           a2.status = 'FAILED';
           a2.error = 'Analisis belum berhasil. Kuotamu tidak terpotong.';

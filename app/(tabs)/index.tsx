@@ -130,7 +130,7 @@ export default function HomeScreen() {
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>Belum ada produk di kategori ini.</Text>
               </View>
-            ) : null
+            ) : undefined
           }
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />

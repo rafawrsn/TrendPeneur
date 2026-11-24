@@ -231,9 +231,9 @@ export default function NearbyScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {/* TASK 01: LOCATION PERMISSION & GPS FIX CARD              */}
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {permissionStatus === Location.PermissionStatus.DENIED ? (
           <Card style={styles.deniedCard}>
             <ErrorState
@@ -384,9 +384,9 @@ export default function NearbyScreen() {
           </Card>
         )}
 
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {/* TASK 02: MAP COMPONENT WITH SDK INTEGRATION              */}
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         <View style={styles.sectionWrapper}>
           <SectionHeader title="Peta Sentra Usaha & Geofencing" />
           <Text style={styles.sectionSubtitle}>
@@ -406,9 +406,9 @@ export default function NearbyScreen() {
           />
         </View>
 
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {/* TASK 03B: GEOFENCING STATUS & PELUANG USAHA               */}
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         <View style={styles.sectionWrapper}>
           {activeInsideZones.length > 0 ? (
             <Card style={styles.activeGeofenceCard}>
@@ -476,9 +476,9 @@ export default function NearbyScreen() {
           )}
         </View>
 
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {/* SIMULASI & UJI GEOFENCING (TASK 03 & SPRINT DEMO)         */}
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         <View style={styles.sectionWrapper}>
           <SectionHeader title="Simulasi Lokasi (Demo Praktikum)" />
           <Text style={styles.sectionSubtitle}>
@@ -525,9 +525,9 @@ export default function NearbyScreen() {
           </Card>
         </View>
 
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {/* BATTERY OPTIMIZATION & TRACKING SETTINGS                 */}
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         <View style={styles.sectionWrapper}>
           <SectionHeader title="Optimasi Daya Baterai (Tracking Profiles)" />
           <Text style={styles.sectionSubtitle}>
@@ -602,9 +602,9 @@ export default function NearbyScreen() {
           </Card>
         </View>
 
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         {/* GEOFENCE EVENT LOG (TASK 03 & AUDIT SPRINT)               */}
-        {/* ========================================================= */}
+        {/* --------------------------------------------------------- */}
         <View style={styles.sectionWrapper}>
           <View style={styles.logHeaderRow}>
             <View style={styles.logHeaderTitleGroup}>

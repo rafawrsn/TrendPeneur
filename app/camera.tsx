@@ -6,8 +6,8 @@ import {
   Pressable,
   Image,
   ActivityIndicator,
-  StatusBar,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import {
   CameraView,
@@ -151,7 +151,7 @@ export default function CameraScreen() {
   if (capturedPhotoUri) {
     return (
       <View style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#000000" />
+        <StatusBar style="light" />
         <Image source={{ uri: capturedPhotoUri }} style={styles.previewImage} resizeMode="cover" />
 
         {/* Header Preview */}
@@ -198,12 +198,12 @@ export default function CameraScreen() {
   // 4. Tampilan Utama Viewfinder Sensor Kamera
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar style="light" />
 
       {/* Sensor Kamera Langsung */}
       <CameraView
         ref={cameraRef}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         facing={facing}
         flash={flash}
         onCameraReady={() => setIsCameraReady(true)}
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   previewImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamilyMedium,
   },
   viewfinderContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

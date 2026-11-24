@@ -2,15 +2,16 @@ import React from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Bell } from 'lucide-react-native';
-import { colors, typography, spacing, radius } from '@/src/theme/tokens';
+import { colors, typography, spacing } from '@/src/theme/tokens';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getService } from '@/src/api';
 import { Card } from '@/src/components/ui/Card';
-import { Badge } from '@/src/components/ui/Badge';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { formatDateId } from '@/src/utils/format';
 import { useRequireAuth } from '@/src/hooks/useRequireAuth';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveNotificationTarget } from '@/src/push/useNotificationResponse';
+import type { AppNotification } from '@/src/api/types';
 
 export default function NotificationsScreen() {
   const router = useRouter();
@@ -23,9 +24,16 @@ export default function NotificationsScreen() {
     queryFn: () => getService().getNotifications(),
   });
 
-  const handlePress = async (id: string) => {
-    await getService().markNotificationRead(id);
-    queryClient.invalidateQueries({ queryKey: ['notifications'] });
+  // [REQUIREMENT: Task 03 - Handle Notification Response]
+  const handlePress = async (item: AppNotification) => {
+    if (!item.read) {
+      await getService().markNotificationRead(item.id);
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    }
+    const target = resolveNotificationTarget(item.data);
+    if (target) {
+      router.push(target);
+    }
   };
 
   return (
@@ -42,7 +50,7 @@ export default function NotificationsScreen() {
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => !item.read && handlePress(item.id)}
+            onPress={() => handlePress(item)}
             accessibilityLabel={item.title}
             accessibilityRole="button"
           >

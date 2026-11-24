@@ -27,6 +27,20 @@ export interface MockUserRecord {
   refreshToken: string | null;
 }
 
+export interface MockDeviceRecord {
+  pushToken: string;
+  tokenType: 'expo' | 'simulated';
+  platform: 'ios' | 'android';
+  userId: string;
+  createdAt: string;
+}
+
+export interface MockNotificationPreferencesRecord {
+  userId: string;
+  trendAlerts: boolean;
+  analysisReady: boolean;
+}
+
 export interface MockState {
   users: MockUserRecord[];
   currentUserId: string | null;
@@ -34,6 +48,8 @@ export interface MockState {
   payments: (PaymentRequest & { userId: string })[];
   analyses: (Analysis & { userId: string })[];
   notifications: (AppNotification & { userId: string })[];
+  devices: MockDeviceRecord[];
+  preferences: MockNotificationPreferencesRecord[];
   quotaUsedToday: number;
   quotaDate: string; // YYYY-MM-DD
   proofHashes: string[];
@@ -89,6 +105,8 @@ function initState(): MockState {
     payments: [],
     analyses: [],
     notifications: [],
+    devices: [],
+    preferences: [],
     quotaUsedToday: 0,
     quotaDate: todayStr(),
     proofHashes: [],
@@ -101,6 +119,8 @@ export async function loadState(): Promise<MockState> {
   if (state) return state;
   const saved = await storageGetJSON<MockState>(STORAGE_KEY);
   if (saved && saved.users) {
+    if (!saved.devices) saved.devices = [];
+    if (!saved.preferences) saved.preferences = [];
     state = saved;
   } else {
     state = initState();

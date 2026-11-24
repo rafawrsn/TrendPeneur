@@ -114,10 +114,6 @@ export default function LoginScreen() {
           
         </View>
 
-<<<<<<< HEAD
-        {/*router.push*/}
-        <Pressable onPress={() => router.push('/auth/register')} style={styles.registerLink}>
-=======
         <Pressable
           onPress={() =>
             router.push(
@@ -128,7 +124,6 @@ export default function LoginScreen() {
           }
           style={styles.registerLink}
         >
->>>>>>> 4964e466b45d1e112372d08143e689fe9f13c3e9
           <Text style={styles.registerText}>
             Belum punya akun? <Text style={styles.registerBold}>Daftar</Text>
           </Text>

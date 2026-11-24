@@ -175,6 +175,35 @@ export const AnalysisQuotaSchema = z.object({
 });
 export type AnalysisQuota = z.infer<typeof AnalysisQuotaSchema>;
 
+// ---------- Notification Preferences ----------
+export const NotificationPreferencesSchema = z.object({
+  trendAlerts: z.boolean().default(true),
+  analysisReady: z.boolean().default(true),
+});
+export type NotificationPreferences = z.infer<typeof NotificationPreferencesSchema>;
+
+// ---------- Push Notification Payloads ----------
+export const PushDataPayloadSchema = z.object({
+  type: z.enum(['trend_alert', 'analysis_ready']),
+  screen: z.enum(['product', 'analysis']),
+  id: z.string(),
+});
+export type PushDataPayload = z.infer<typeof PushDataPayloadSchema>;
+
+export const PushPayloadSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  data: PushDataPayloadSchema,
+});
+export type PushPayload = z.infer<typeof PushPayloadSchema>;
+
+export const RegisterDeviceInputSchema = z.object({
+  pushToken: z.string(),
+  tokenType: z.enum(['expo', 'simulated']),
+  platform: z.enum(['ios', 'android']),
+});
+export type RegisterDeviceInput = z.infer<typeof RegisterDeviceInputSchema>;
+
 // ---------- Notifications ----------
 export const NotificationSchema = z.object({
   id: z.string(),
@@ -183,6 +212,7 @@ export const NotificationSchema = z.object({
   body: z.string(),
   read: z.boolean(),
   createdAt: z.string(),
+  data: PushDataPayloadSchema.optional(),
 });
 export type AppNotification = z.infer<typeof NotificationSchema>;
 

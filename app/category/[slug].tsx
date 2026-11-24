@@ -46,7 +46,7 @@ export default function CategoryScreen() {
         ListEmptyComponent={
           !isLoading && !isError ? (
             <EmptyState title="Belum ada produk" message="Tidak ada produk di kategori ini saat ini." />
-          ) : null
+          ) : undefined
         }
         showsVerticalScrollIndicator={false}
       />

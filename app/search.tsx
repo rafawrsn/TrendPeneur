@@ -138,7 +138,7 @@ export default function SearchScreen() {
                 actionLabel="Usulkan produk"
                 onAction={() => setShowSuggestSheet(true)}
               />
-            ) : null
+            ) : undefined
           }
           showsVerticalScrollIndicator={false}
         />
