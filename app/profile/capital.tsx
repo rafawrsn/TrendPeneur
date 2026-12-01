@@ -1,16 +1,29 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { Button } from '@/src/components/ui/Button';
-import { Card } from '@/src/components/ui/Card';
+import { Input } from '@/src/components/ui/Input';
 import { Chip } from '@/src/components/ui/Chip';
 import { useToast } from '@/src/components/ui/Toast';
 import { useSessionStore } from '@/src/stores/session';
 import { useRequireAuth } from '@/src/hooks/useRequireAuth';
 import { getService, ApiError } from '@/src/api';
-import { CAPITAL_BANDS } from '@/src/config/constants';
+import {
+  CAPITAL_BANDS,
+  deriveCapitalBandFromBudget,
+  getDefaultBudgetForBand,
+} from '@/src/config/constants';
+import { formatRupiah } from '@/src/utils/format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function CapitalScreen() {
@@ -19,13 +32,37 @@ export default function CapitalScreen() {
   const toast = useToast();
   useRequireAuth({ returnTo: '/profile/capital' });
   const user = useSessionStore((s) => s.user);
-  const refreshUser = useSessionStore((s) => s.refreshUser);
+  const capitalBudget = useSessionStore((s) => s.capitalBudget);
+  const updateProfile = useSessionStore((s) => s.updateProfile);
+
+  const initialBudget = capitalBudget ?? getDefaultBudgetForBand(user?.capitalBand);
 
   const [capitalBand, setCapitalBand] = useState(user?.capitalBand ?? null);
+  const [budgetText, setBudgetText] = useState(initialBudget ? String(initialBudget) : '');
   const [businessMode, setBusinessMode] = useState(user?.businessMode ?? null);
   const [timeCommitment, setTimeCommitment] = useState(user?.timeCommitment ?? null);
   const [experience, setExperience] = useState(user?.experience ?? null);
   const [loading, setLoading] = useState(false);
+
+  const handleSelectBand = (bandKey: string, defaultBudget: number) => {
+    setCapitalBand(bandKey);
+    setBudgetText(String(defaultBudget));
+  };
+
+  const handleBudgetChange = (text: string) => {
+    const digitsOnly = text.replace(/[^0-9]/g, '');
+    setBudgetText(digitsOnly);
+    const parsed = parseInt(digitsOnly, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      setCapitalBand(deriveCapitalBandFromBudget(parsed));
+    }
+  };
+
+  const parsedBudgetNum = budgetText ? parseInt(budgetText, 10) : NaN;
+  const resolvedBudget =
+    !isNaN(parsedBudgetNum) && parsedBudgetNum > 0
+      ? parsedBudgetNum
+      : getDefaultBudgetForBand(capitalBand);
 
   const handleSave = async () => {
     if (!capitalBand) {
@@ -40,8 +77,14 @@ export default function CapitalScreen() {
         timeCommitment: timeCommitment ?? undefined,
         experience: experience ?? undefined,
       });
-      await refreshUser();
-      toast.show('Modal tersimpan.', 'success');
+      await updateProfile({
+        capitalBand,
+        capitalBudget: resolvedBudget,
+        businessMode,
+        timeCommitment,
+        experience,
+      });
+      toast.show('Modal tersimpan & tersinkronisasi.', 'success');
       router.back();
     } catch (e) {
       if (e instanceof ApiError) toast.show(e.indonesianMessage, 'error');
@@ -59,52 +102,80 @@ export default function CapitalScreen() {
         </Pressable>
         <Text style={styles.headerTitle}>Modal & Konteks Usaha</Text>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>Modal yang Tersedia</Text>
-        <Text style={styles.sectionDesc}>Pilih rentang modal yang kamu siapkan. Rekomendasi AI akan menyesuaikan.</Text>
-        <View style={styles.bandsGrid}>
-          {CAPITAL_BANDS.map((band) => (
-            <Pressable
-              key={band.key}
-              style={[styles.bandCard, capitalBand === band.key && styles.bandCardSelected]}
-              onPress={() => setCapitalBand(band.key)}
-              accessibilityLabel={band.label}
-              accessibilityRole="radio"
-            >
-              {capitalBand === band.key && (
-                <View style={styles.checkIcon}>
-                  <Check size={16} color="#FFFFFF" strokeWidth={2} />
-                </View>
-              )}
-              <Text style={[styles.bandLabel, capitalBand === band.key && styles.bandLabelSelected]}>
-                {band.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(spacing.xxxl, insets.bottom + spacing.xl) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={styles.sectionTitle}>Nominal Target Modal Usaha (Rp)</Text>
+          <Text style={styles.sectionDesc}>
+            Masukkan nominal spesifik atau pilih kategori modal di bawah. Nilai ini langsung tersinkronisasi ke Beranda & AI Analyst.
+          </Text>
+          <Input
+            label="Batas Modal (IDR)"
+            value={budgetText}
+            onChangeText={handleBudgetChange}
+            placeholder="Contoh: 15000000"
+            keyboardType="numeric"
+            accessibilityLabel="Nominal batas modal usaha"
+          />
+          {resolvedBudget ? (
+            <Text style={styles.budgetPreview}>Terformat: {formatRupiah(resolvedBudget)}</Text>
+          ) : null}
 
-        <Text style={styles.sectionTitle}>Mode Usaha</Text>
-        <View style={styles.chipsRow}>
-          <Chip label="Online" selected={businessMode === 'online'} onPress={() => setBusinessMode('online')} />
-          <Chip label="Offline" selected={businessMode === 'offline'} onPress={() => setBusinessMode('offline')} />
-          <Chip label="Hybrid" selected={businessMode === 'hybrid'} onPress={() => setBusinessMode('hybrid')} />
-        </View>
+          <Text style={styles.sectionTitle}>Modal yang Tersedia</Text>
+          <Text style={styles.sectionDesc}>Pilih rentang modal yang kamu siapkan. Rekomendasi AI akan menyesuaikan.</Text>
+          <View style={styles.bandsGrid}>
+            {CAPITAL_BANDS.map((band) => (
+              <Pressable
+                key={band.key}
+                style={[styles.bandCard, capitalBand === band.key && styles.bandCardSelected]}
+                onPress={() => handleSelectBand(band.key, band.defaultBudget)}
+                accessibilityLabel={band.label}
+                accessibilityRole="radio"
+              >
+                {capitalBand === band.key && (
+                  <View style={styles.checkIcon}>
+                    <Check size={16} color="#FFFFFF" strokeWidth={2} />
+                  </View>
+                )}
+                <Text style={[styles.bandLabel, capitalBand === band.key && styles.bandLabelSelected]}>
+                  {band.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
 
-        <Text style={styles.sectionTitle}>Waktu</Text>
-        <View style={styles.chipsRow}>
-          <Chip label="Paruh waktu" selected={timeCommitment === 'paruh_waktu'} onPress={() => setTimeCommitment('paruh_waktu')} />
-          <Chip label="Penuh waktu" selected={timeCommitment === 'penuh_waktu'} onPress={() => setTimeCommitment('penuh_waktu')} />
-        </View>
+          <Text style={styles.sectionTitle}>Mode Usaha</Text>
+          <View style={styles.chipsRow}>
+            <Chip label="Online" selected={businessMode === 'online'} onPress={() => setBusinessMode('online')} />
+            <Chip label="Offline" selected={businessMode === 'offline'} onPress={() => setBusinessMode('offline')} />
+            <Chip label="Hybrid" selected={businessMode === 'hybrid'} onPress={() => setBusinessMode('hybrid')} />
+          </View>
 
-        <Text style={styles.sectionTitle}>Pengalaman</Text>
-        <View style={styles.chipsRow}>
-          <Chip label="Pemula" selected={experience === 'pemula'} onPress={() => setExperience('pemula')} />
-          <Chip label="Berpengalaman" selected={experience === 'berpengalaman'} onPress={() => setExperience('berpengalaman')} />
-        </View>
+          <Text style={styles.sectionTitle}>Waktu</Text>
+          <View style={styles.chipsRow}>
+            <Chip label="Paruh waktu" selected={timeCommitment === 'paruh_waktu'} onPress={() => setTimeCommitment('paruh_waktu')} />
+            <Chip label="Penuh waktu" selected={timeCommitment === 'penuh_waktu'} onPress={() => setTimeCommitment('penuh_waktu')} />
+          </View>
 
-        <View style={{ height: spacing.xl }} />
-        <Button label="Simpan" onPress={handleSave} loading={loading} fullWidth />
-      </ScrollView>
+          <Text style={styles.sectionTitle}>Pengalaman</Text>
+          <View style={styles.chipsRow}>
+            <Chip label="Pemula" selected={experience === 'pemula'} onPress={() => setExperience('pemula')} />
+            <Chip label="Berpengalaman" selected={experience === 'berpengalaman'} onPress={() => setExperience('berpengalaman')} />
+          </View>
+
+          <View style={{ height: spacing.xl }} />
+          <Button label="Simpan" onPress={handleSave} loading={loading} fullWidth />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -139,6 +210,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily,
     color: colors.textMuted,
     marginBottom: spacing.md,
+  },
+  budgetPreview: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm,
   },
   bandsGrid: {
     flexDirection: 'row',

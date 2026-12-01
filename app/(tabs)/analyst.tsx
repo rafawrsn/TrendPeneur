@@ -1,20 +1,31 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Sparkles, Lock, Clock, ChevronRight, History } from 'lucide-react-native';
+import { Sparkles, Lock, Clock, ChevronRight, History, Wallet, FileEdit } from 'lucide-react-native';
 import { colors, typography, spacing, radius, shadows } from '@/src/theme/tokens';
 import { useSessionStore } from '@/src/stores/session';
+import { useUiStore, hasNonEmptyDraft } from '@/src/stores/ui';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { getService } from '@/src/api';
+import { getCapitalBandLabel } from '@/src/config/constants';
+import { formatRupiah } from '@/src/utils/format';
 
 export default function AnalystTabScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useSessionStore((s) => s.user);
+  const capitalBudget = useSessionStore((s) => s.capitalBudget);
+  const analysisDraft = useUiStore((s) => s.analysisDraft);
+
+  const capitalDisplay = capitalBudget
+    ? `${formatRupiah(capitalBudget)} (${getCapitalBandLabel(user?.capitalBand)})`
+    : getCapitalBandLabel(user?.capitalBand);
+
+  const draftActive = hasNonEmptyDraft(analysisDraft);
 
   const { data: quota } = useQuery({
     queryKey: ['ai-quota'],
@@ -58,7 +69,7 @@ export default function AnalystTabScreen() {
           </View>
           <Text style={styles.guestTitle}>Buka AI Analyst</Text>
           <Text style={styles.guestDesc}>
-            AI Analyst memberikan analisis ketahanan produk 5-10 tahun, kesesuaian modal, risiko, dan peluang. Upgrade ke Premium untuk mengakses.
+            Halo {user.name}, AI Analyst memberikan analisis ketahanan produk 5-10 tahun sesuai modalmu ({capitalDisplay}). Upgrade ke Premium untuk mengakses.
           </Text>
           <View style={styles.guestButtons}>
             <Button label="Upgrade ke Premium" onPress={() => router.push('/premium/paywall')} fullWidth />
@@ -73,6 +84,26 @@ export default function AnalystTabScreen() {
       <ScrollView contentContainerStyle={styles.premiumContent}>
         <Text style={styles.pageTitle}>AI Analyst</Text>
 
+        {/* Synced Profile & Capital Summary */}
+        <Card style={styles.profileSyncCard}>
+          <View style={styles.profileSyncRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.profileSyncName}>{user.name}</Text>
+              <View style={styles.profileSyncCapitalRow}>
+                <Wallet size={14} color={colors.primary} strokeWidth={2} />
+                <Text style={styles.profileSyncCapital}>Modal: {capitalDisplay}</Text>
+              </View>
+            </View>
+            <Pressable
+              onPress={() => router.push('/profile/capital')}
+              accessibilityLabel="Ubah modal usaha"
+              accessibilityRole="button"
+            >
+              <Text style={styles.editCapitalLink}>Ubah</Text>
+            </Pressable>
+          </View>
+        </Card>
+
         <Card style={styles.quotaCard}>
           <View style={styles.quotaRow}>
             <Clock size={18} color={colors.primary} strokeWidth={2} />
@@ -80,6 +111,27 @@ export default function AnalystTabScreen() {
             <Text style={styles.quotaValue}>{quota?.remaining ?? '-'}</Text>
           </View>
         </Card>
+
+        {draftActive && (
+          <Pressable
+            style={styles.draftBanner}
+            onPress={() => router.push('/analysis/new')}
+            accessibilityLabel="Lanjutkan draf analisis"
+            accessibilityRole="button"
+          >
+            <View style={styles.draftBannerLeft}>
+              <FileEdit size={20} color={colors.primary} strokeWidth={2} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.draftBannerTitle}>Draf Analisis Tersimpan</Text>
+                <Text style={styles.draftBannerDesc} numberOfLines={1}>
+                  {analysisDraft.productKeyword || analysisDraft.selectedProductSlug || 'Produk belum dipilih'}
+                  {analysisDraft.notes ? ` • ${analysisDraft.notes}` : ''}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.draftContinueText}>Lanjutkan</Text>
+          </Pressable>
+        )}
 
         <Pressable
           style={styles.newAnalysisCard}
@@ -176,6 +228,69 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamilyBold,
     color: colors.text,
     marginBottom: spacing.lg,
+  },
+  profileSyncCard: {
+    marginBottom: spacing.md,
+  },
+  profileSyncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  profileSyncName: {
+    fontSize: typography.sizes.h3,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.text,
+  },
+  profileSyncCapitalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: 2,
+  },
+  profileSyncCapital: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.textMuted,
+  },
+  editCapitalLink: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
+  },
+  draftBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.card,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  draftBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+  },
+  draftBannerTitle: {
+    fontSize: typography.sizes.bodySmall,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
+  },
+  draftBannerDesc: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamily,
+    color: colors.textMuted,
+  },
+  draftContinueText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
   },
   quotaCard: {
     marginBottom: spacing.md,

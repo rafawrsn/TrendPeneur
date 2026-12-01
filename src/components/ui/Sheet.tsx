@@ -5,10 +5,13 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
+  KeyboardAvoidingView,
+  ScrollView,
+  Platform,
 } from 'react-native';
 import { X } from 'lucide-react-native';
-import { colors, typography, radius, spacing, shadows } from '../../theme/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, typography, spacing, shadows } from '../../theme/tokens';
 
 interface SheetProps {
   visible: boolean;
@@ -18,11 +21,25 @@ interface SheetProps {
 }
 
 export function Sheet({ visible, onClose, title, children }: SheetProps) {
+  const insets = useSafeAreaInsets();
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} onPress={onClose} activeOpacity={1} />
-        <View style={styles.sheet}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <TouchableOpacity
+          style={[StyleSheet.absoluteFill, styles.backdrop]}
+          onPress={onClose}
+          activeOpacity={1}
+        />
+        <View
+          style={[
+            styles.sheet,
+            { paddingBottom: Math.max(spacing.xl, insets.bottom + spacing.md) },
+          ]}
+        >
           <View style={styles.handle} />
           {title && (
             <View style={styles.header}>
@@ -32,9 +49,17 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
               </TouchableOpacity>
             </View>
           )}
-          {children}
+          <ScrollView
+            style={styles.bodyScroll}
+            contentContainerStyle={styles.bodyContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            {children}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -45,16 +70,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: spacing.xl,
-    paddingBottom: spacing.xxxl,
-    maxHeight: Dimensions.get('window').height * 0.8,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+    maxHeight: '85%',
     ...shadows.medium,
   },
   handle: {
@@ -75,5 +99,11 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.h2,
     fontFamily: typography.fontFamilySemiBold,
     color: colors.text,
+  },
+  bodyScroll: {
+    flexGrow: 0,
+  },
+  bodyContent: {
+    paddingBottom: spacing.xs,
   },
 });

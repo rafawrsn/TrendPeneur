@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import React, { useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Search, ChevronRight, Wallet } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Wallet, Save, RotateCcw } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -9,9 +17,12 @@ import { Input } from '@/src/components/ui/Input';
 import { Badge } from '@/src/components/ui/Badge';
 import { useToast } from '@/src/components/ui/Toast';
 import { useSessionStore } from '@/src/stores/session';
+import { useUiStore, hasNonEmptyDraft } from '@/src/stores/ui';
 import { useRequireAuth } from '@/src/hooks/useRequireAuth';
+import { useAppLifecycle } from '@/src/hooks/useAppLifecycle';
 import { getService, ApiError, type Product } from '@/src/api';
 import { getCapitalBandLabel } from '@/src/config/constants';
+import { formatRupiah } from '@/src/utils/format';
 import { useDebounce } from '@/src/hooks/useDebounce';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,9 +36,32 @@ export default function NewAnalysisScreen() {
     requirePremium: true,
     returnTo: productId ? `/analysis/new?productId=${productId}` : '/analysis/new',
   });
+
   const user = useSessionStore((s) => s.user);
-  const [search, setSearch] = useState('');
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(productId ?? null);
+  const capitalBudget = useSessionStore((s) => s.capitalBudget);
+  const persistSnapshot = useSessionStore((s) => s.persistSnapshot);
+
+  const analysisDraft = useUiStore((s) => s.analysisDraft);
+  const updateAnalysisDraft = useUiStore((s) => s.updateAnalysisDraft);
+  const clearAnalysisDraft = useUiStore((s) => s.clearAnalysisDraft);
+  const persistAnalysisDraft = useUiStore((s) => s.persistAnalysisDraft);
+
+  // Sync productId param if navigated directly from a product page
+  useEffect(() => {
+    if (productId && productId !== analysisDraft.selectedProductSlug) {
+      updateAnalysisDraft({ selectedProductSlug: productId });
+    }
+  }, [productId, analysisDraft.selectedProductSlug, updateAnalysisDraft]);
+
+  // Integrate App Lifecycle hook to auto-save draft & capital on background/inactive
+  const { appState, autoSaveStatus, lastAutoSavedAt } = useAppLifecycle({
+    onBackground: async () => {
+      await Promise.all([persistAnalysisDraft(), persistSnapshot()]);
+    },
+  });
+
+  const search = analysisDraft.productKeyword;
+  const selectedSlug = productId ?? analysisDraft.selectedProductSlug;
   const debouncedSearch = useDebounce(search, 250);
 
   const { data: results } = useQuery({
@@ -54,6 +88,7 @@ export default function NewAnalysisScreen() {
     }
     try {
       const result = await getService().createAnalysis(selectedSlug);
+      await clearAnalysisDraft();
       router.replace(`/analysis/running/${result.id}`);
     } catch (e) {
       if (e instanceof ApiError) toast.show(e.indonesianMessage, 'error');
@@ -62,6 +97,10 @@ export default function NewAnalysisScreen() {
   };
 
   const productList: Product[] = debouncedSearch.length >= 2 ? (results ?? []) : (trending?.map((t) => t.product) ?? []);
+  const draftActive = hasNonEmptyDraft(analysisDraft);
+  const capitalSummary = capitalBudget
+    ? `${formatRupiah(capitalBudget)} (${getCapitalBandLabel(user?.capitalBand)})`
+    : getCapitalBandLabel(user?.capitalBand);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -72,49 +111,106 @@ export default function NewAnalysisScreen() {
         <Text style={styles.headerTitle}>Analisis Baru</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.capitalCard}>
-          <View style={styles.capitalRow}>
-            <Wallet size={18} color={colors.primary} strokeWidth={2} />
-            <Text style={styles.capitalLabel}>Modal: </Text>
-            <Text style={styles.capitalValue}>{getCapitalBandLabel(user?.capitalBand)}</Text>
-          </View>
-          <Pressable onPress={() => router.push('/profile/capital')}>
-            <Text style={styles.editText}>Ubah</Text>
-          </Pressable>
-        </Card>
-
-        <Input
-          label="Cari Produk"
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari produk..."
-          accessibilityLabel="Cari produk"
-        />
-
-        <Text style={styles.listTitle}>
-          {debouncedSearch.length >= 2 ? 'Hasil Pencarian' : 'Produk Populer'}
-        </Text>
-
-        {productList.map((p) => (
-          <Pressable
-            key={p.slug}
-            style={[styles.productItem, selectedSlug === p.slug && styles.productItemSelected]}
-            onPress={() => setSelectedSlug(p.slug)}
-            accessibilityLabel={p.name}
-            accessibilityRole="radio"
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.productName}>{p.name}</Text>
-              <Badge label={p.category} variant="neutral" style={{ marginTop: 4 }} />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(spacing.xxxl, insets.bottom + spacing.xl) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Card style={styles.capitalCard}>
+            <View style={styles.capitalRow}>
+              <Wallet size={18} color={colors.primary} strokeWidth={2} />
+              <Text style={styles.capitalLabel}>Modal: </Text>
+              <Text style={styles.capitalValue} numberOfLines={1}>{capitalSummary}</Text>
             </View>
-            <ChevronRight size={18} color={selectedSlug === p.slug ? colors.primary : colors.textSubtle} strokeWidth={2} />
-          </Pressable>
-        ))}
+            <Pressable onPress={() => router.push('/profile/capital')}>
+              <Text style={styles.editText}>Ubah</Text>
+            </Pressable>
+          </Card>
 
-        <View style={{ height: spacing.lg }} />
-        <Button label="Mulai Analisis" onPress={handleStart} fullWidth disabled={!selectedSlug} />
-      </ScrollView>
+          {/* Draft Persistence & Lifecycle Auto-Save Banner */}
+          <View style={styles.draftStatusBar}>
+            <View style={styles.draftStatusLeft}>
+              <Save size={14} color={colors.success} strokeWidth={2} />
+              <Text style={styles.draftStatusText}>
+                {autoSaveStatus === 'saving'
+                  ? 'Menyimpan draf...'
+                  : lastAutoSavedAt
+                    ? `Draf tersimpan otomatis (${appState})`
+                    : `Auto-save aktif (${appState})`}
+              </Text>
+            </View>
+            {draftActive && (
+              <Pressable
+                onPress={() => clearAnalysisDraft()}
+                style={styles.resetDraftBtn}
+                accessibilityLabel="Reset draf"
+                accessibilityRole="button"
+              >
+                <RotateCcw size={13} color={colors.textMuted} strokeWidth={2} />
+                <Text style={styles.resetDraftText}>Reset</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <Input
+            label="Kata Kunci Produk"
+            value={search}
+            onChangeText={(text) => updateAnalysisDraft({ productKeyword: text })}
+            placeholder="Cari produk, mis. kopi susu, matcha..."
+            accessibilityLabel="Kata kunci produk"
+          />
+
+          <Input
+            label="Target Modal Analisis (Rp)"
+            value={analysisDraft.targetBudget}
+            onChangeText={(text) => updateAnalysisDraft({ targetBudget: text.replace(/[^0-9]/g, '') })}
+            placeholder={capitalBudget ? `Default: ${capitalBudget}` : 'Contoh: 15000000'}
+            keyboardType="numeric"
+            accessibilityLabel="Target modal analisis"
+          />
+
+          <Input
+            label="Catatan & Hipotesis Usaha"
+            value={analysisDraft.notes}
+            onChangeText={(text) => updateAnalysisDraft({ notes: text })}
+            placeholder="Tulis catatan target pasar, lokasi, atau strategi pemasaran..."
+            multiline
+            numberOfLines={3}
+            autoCapitalize="sentences"
+            accessibilityLabel="Catatan analisis"
+          />
+
+          <Text style={styles.listTitle}>
+            {debouncedSearch.length >= 2 ? 'Hasil Pencarian' : 'Produk Populer'}
+          </Text>
+
+          {productList.map((p) => (
+            <Pressable
+              key={p.slug}
+              style={[styles.productItem, selectedSlug === p.slug && styles.productItemSelected]}
+              onPress={() => updateAnalysisDraft({ selectedProductSlug: p.slug })}
+              accessibilityLabel={p.name}
+              accessibilityRole="radio"
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.productName}>{p.name}</Text>
+                <Badge label={p.category} variant="neutral" style={{ marginTop: 4 }} />
+              </View>
+              <ChevronRight size={18} color={selectedSlug === p.slug ? colors.primary : colors.textSubtle} strokeWidth={2} />
+            </Pressable>
+          ))}
+
+          <View style={{ height: spacing.lg }} />
+          <Button label="Mulai Analisis" onPress={handleStart} fullWidth disabled={!selectedSlug} />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -141,9 +237,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.md,
   },
   capitalRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
@@ -154,6 +252,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   capitalValue: {
+    flex: 1,
     fontSize: typography.sizes.bodySmall,
     fontFamily: typography.fontFamilySemiBold,
     color: colors.text,
@@ -162,6 +261,39 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.caption,
     fontFamily: typography.fontFamilySemiBold,
     color: colors.primary,
+  },
+  draftStatusBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.small,
+    marginBottom: spacing.md,
+  },
+  draftStatusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flex: 1,
+  },
+  draftStatusText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.text,
+  },
+  resetDraftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 2,
+  },
+  resetDraftText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.textMuted,
   },
   listTitle: {
     fontSize: typography.sizes.h3,

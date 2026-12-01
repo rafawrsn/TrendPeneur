@@ -13,6 +13,8 @@ import {
   ExternalLink,
   Smartphone,
   Info,
+  Activity,
+  RotateCcw,
 } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
@@ -29,14 +31,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePushRegistration } from '@/src/push/usePushRegistration';
 import { maskToken } from '@/src/push/mockPushServer';
 
+function formatTimeShort(iso: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  const hh = d.getHours().toString().padStart(2, '0');
+  const mm = d.getMinutes().toString().padStart(2, '0');
+  const ss = d.getSeconds().toString().padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const user = useSessionStore((s) => s.user);
   const logout = useSessionStore((s) => s.logout);
+  const resetSessionStorage = useSessionStore((s) => s.resetSessionStorage);
   const simulateAiFailure = useUiStore((s) => s.simulateAiFailure);
   const setSimulateAiFailure = useUiStore((s) => s.setSimulateAiFailure);
+  const showLifecycleIndicator = useUiStore((s) => s.showLifecycleIndicator);
+  const setShowLifecycleIndicator = useUiStore((s) => s.setShowLifecycleIndicator);
+  const lastSelectedCategory = useUiStore((s) => s.lastSelectedCategory);
+  const themePreference = useUiStore((s) => s.themePreference);
+  const setThemePreference = useUiStore((s) => s.setThemePreference);
+  const appState = useUiStore((s) => s.appState);
+  const lastBackgroundedAt = useUiStore((s) => s.lastBackgroundedAt);
+  const lastAutoSavedAt = useUiStore((s) => s.lastAutoSavedAt);
+  const autoSaveStatus = useUiStore((s) => s.autoSaveStatus);
+  const resetUiStorage = useUiStore((s) => s.resetUiStorage);
 
   // [REQUIREMENT: Task 01 - Register Device for Notification]
   const {
@@ -148,6 +170,25 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
+
+  const handleResetSavedData = () => {
+    Alert.alert(
+      'Clear Saved Data / Reset Demo',
+      'Hapus semua data tersimpan (profil, modal usaha, draf analisis, preferensi kategori, dan sesi demo)?',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus & Reset',
+          style: 'destructive',
+          onPress: async () => {
+            await Promise.all([resetUiStorage(), resetSessionStorage()]);
+            toast.show('Data tersimpan dibersihkan & demo direset.', 'info');
+            router.replace('/');
+          },
+        },
+      ],
+    );
   };
 
   const menuItems = [
@@ -337,6 +378,88 @@ export default function SettingsScreen() {
         )}
 
         <View style={{ height: spacing.sm }} />
+
+        {/* --------------------------------------------------------- */}
+        {/* PENYIMPANAN & SIKLUS HIDUP (SPRINT 10)                    */}
+        {/* --------------------------------------------------------- */}
+        <Text style={styles.sectionHeaderTitle}>Persistensi & Siklus Hidup</Text>
+        <Card style={styles.notifCard}>
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleLeft}>
+              <Activity size={20} color={colors.primary} strokeWidth={2} />
+              <View style={styles.toggleTextGroup}>
+                <Text style={styles.settingItemTitle}>Indikator App Lifecycle</Text>
+                <Text style={styles.settingItemSubtitle}>
+                  Tampilkan badge AppState & auto-save di tab Akun
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={showLifecycleIndicator}
+              onValueChange={setShowLifecycleIndicator}
+              trackColor={{ false: colors.border, true: colors.primary }}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.tokenSection}>
+            <View style={styles.tokenDetailRow}>
+              <Text style={styles.tokenLabel}>AppState Aktif:</Text>
+              <Badge
+                label={appState.toUpperCase()}
+                variant={appState === 'active' ? 'success' : 'warning'}
+              />
+            </View>
+            <View style={styles.tokenDetailRow}>
+              <Text style={styles.tokenLabel}>Background Terakhir:</Text>
+              <Text style={styles.tokenValue}>{formatTimeShort(lastBackgroundedAt)}</Text>
+            </View>
+            <View style={styles.tokenDetailRow}>
+              <Text style={styles.tokenLabel}>Auto-Save Draf:</Text>
+              <Text style={styles.tokenValue}>
+                {autoSaveStatus === 'saved'
+                  ? `Tersimpan (${formatTimeShort(lastAutoSavedAt)})`
+                  : 'Siap'}
+              </Text>
+            </View>
+            <View style={styles.tokenDetailRow}>
+              <Text style={styles.tokenLabel}>Kategori Terakhir:</Text>
+              <Text style={styles.tokenValue}>{lastSelectedCategory}</Text>
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleTextGroup}>
+              <Text style={styles.settingItemTitle}>Preferensi Tema UI</Text>
+              <Text style={styles.settingItemSubtitle}>
+                Tersimpan di AsyncStorage: {themePreference === 'light' ? 'Terang' : 'Ikuti Sistem'}
+              </Text>
+            </View>
+            <Pressable
+              style={styles.themePill}
+              onPress={() => setThemePreference(themePreference === 'light' ? 'system' : 'light')}
+              accessibilityLabel="Ubah preferensi tema UI"
+              accessibilityRole="button"
+            >
+              <Text style={styles.themePillText}>
+                {themePreference === 'light' ? 'Light' : 'System'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={{ height: spacing.md }} />
+          <Button
+            label="Clear Saved Data / Reset Demo"
+            onPress={handleResetSavedData}
+            variant="secondary"
+            size="sm"
+            fullWidth
+            icon={<RotateCcw size={16} color={colors.primary} strokeWidth={2} />}
+          />
+        </Card>
 
         {/* --------------------------------------------------------- */}
         {/* PENGATURAN LAINNYA & DEV MOCK                             */}
@@ -663,5 +786,16 @@ const styles = StyleSheet.create({
   sheetActions: {
     gap: spacing.xs,
     marginTop: spacing.sm,
+  },
+  themePill: {
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+  },
+  themePillText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
   },
 });

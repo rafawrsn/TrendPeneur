@@ -10,23 +10,32 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Search, Sparkles, Camera } from 'lucide-react-native';
+import { Bell, Search, Sparkles, Camera, Wallet } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { getService } from '@/src/api';
 import { useSessionStore } from '@/src/stores/session';
+import { useUiStore } from '@/src/stores/ui';
 import { ProductCard } from '@/src/components/features/ProductCard';
 import { Chip } from '@/src/components/ui/Chip';
 import { SkeletonCard } from '@/src/components/ui/Skeleton';
 import { ErrorState } from '@/src/components/ui/ErrorState';
 import { CATEGORIES, ALL_CATEGORY_SLUG } from '@/src/mock/categories';
+import { getCapitalBandLabel } from '@/src/config/constants';
+import { formatRupiahShort } from '@/src/utils/format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useSessionStore((s) => s.user);
-  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY_SLUG);
+  const capitalBudget = useSessionStore((s) => s.capitalBudget);
+  const selectedCategory = useUiStore((s) => s.lastSelectedCategory);
+  const setSelectedCategory = useUiStore((s) => s.setLastSelectedCategory);
   const [refreshing, setRefreshing] = useState(false);
+
+  const capitalDisplay = capitalBudget
+    ? formatRupiahShort(capitalBudget)
+    : getCapitalBandLabel(user?.capitalBand);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['trending', selectedCategory],
@@ -113,6 +122,22 @@ export default function HomeScreen() {
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl }}
           ListHeaderComponent={() => (
             <View style={styles.sectionHeader}>
+              {user && (
+                <View style={styles.profileStrip}>
+                  <Text style={styles.profileGreeting} numberOfLines={1}>
+                    Halo, <Text style={styles.profileGreetingBold}>{user.name}</Text>
+                  </Text>
+                  <Pressable
+                    style={styles.capitalPill}
+                    onPress={() => router.push('/profile/capital')}
+                    accessibilityLabel="Ubah modal usaha"
+                    accessibilityRole="button"
+                  >
+                    <Wallet size={13} color={colors.primary} strokeWidth={2} />
+                    <Text style={styles.capitalPillText}>Modal: {capitalDisplay}</Text>
+                  </Pressable>
+                </View>
+              )}
               <Text style={styles.sectionTitle}>Sedang Naik</Text>
               {!user && (
                 <Pressable
@@ -219,7 +244,39 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionHeader: {
+    marginTop: spacing.md,
     marginBottom: spacing.md,
+  },
+  profileStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  profileGreeting: {
+    fontSize: typography.sizes.bodySmall,
+    fontFamily: typography.fontFamily,
+    color: colors.textMuted,
+    flex: 1,
+  },
+  profileGreetingBold: {
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.text,
+  },
+  capitalPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  capitalPillText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
   },
   sectionTitle: {
     fontSize: typography.sizes.h2,

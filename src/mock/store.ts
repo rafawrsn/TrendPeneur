@@ -194,6 +194,27 @@ export function makeAuthResult(rec: MockUserRecord): AuthResult {
   };
 }
 
+export function updateMockUserProfile(patch: {
+  userId?: string;
+  name?: string;
+  capitalBand?: string | null;
+  businessMode?: string | null;
+  timeCommitment?: string | null;
+  experience?: string | null;
+}): void {
+  const s = getState();
+  const targetId = patch.userId ?? s.currentUserId;
+  if (!targetId) return;
+  const rec = s.users.find((u) => u.id === targetId);
+  if (!rec) return;
+  if (patch.name !== undefined) rec.name = patch.name;
+  if (patch.capitalBand !== undefined) rec.capitalBand = patch.capitalBand;
+  if (patch.businessMode !== undefined) rec.businessMode = patch.businessMode;
+  if (patch.timeCommitment !== undefined) rec.timeCommitment = patch.timeCommitment;
+  if (patch.experience !== undefined) rec.experience = patch.experience;
+  saveState();
+}
+
 let idCounter = 0;
 export function generateId(prefix: string): string {
   idCounter++;

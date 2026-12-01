@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -13,21 +13,105 @@ import {
   ChevronRight,
   User as UserIcon,
   Camera,
+  Edit3,
+  Activity,
+  RotateCcw,
 } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { useSessionStore } from '@/src/stores/session';
+import { useUiStore } from '@/src/stores/ui';
 import { Button } from '@/src/components/ui/Button';
 import { Badge } from '@/src/components/ui/Badge';
 import { Card } from '@/src/components/ui/Card';
+import { Input } from '@/src/components/ui/Input';
+import { Sheet } from '@/src/components/ui/Sheet';
+import { useToast } from '@/src/components/ui/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatDateId, formatDateIdFull } from '@/src/utils/format';
-import { getCapitalBandLabel } from '@/src/config/constants';
+import { formatDateId, formatRupiah } from '@/src/utils/format';
+import { getCapitalBandLabel, getDefaultBudgetForBand } from '@/src/config/constants';
+
+function formatTimeShort(iso: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  const hh = d.getHours().toString().padStart(2, '0');
+  const mm = d.getMinutes().toString().padStart(2, '0');
+  const ss = d.getSeconds().toString().padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
 
 export default function AccountTabScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const toast = useToast();
+
   const user = useSessionStore((s) => s.user);
+  const capitalBudget = useSessionStore((s) => s.capitalBudget);
+  const updateProfile = useSessionStore((s) => s.updateProfile);
   const logout = useSessionStore((s) => s.logout);
+  const resetSessionStorage = useSessionStore((s) => s.resetSessionStorage);
+
+  const appState = useUiStore((s) => s.appState);
+  const lastBackgroundedAt = useUiStore((s) => s.lastBackgroundedAt);
+  const lastAutoSavedAt = useUiStore((s) => s.lastAutoSavedAt);
+  const autoSaveStatus = useUiStore((s) => s.autoSaveStatus);
+  const lifecycleLogs = useUiStore((s) => s.lifecycleLogs);
+  const showLifecycleIndicator = useUiStore((s) => s.showLifecycleIndicator);
+  const setShowLifecycleIndicator = useUiStore((s) => s.setShowLifecycleIndicator);
+  const resetUiStorage = useUiStore((s) => s.resetUiStorage);
+
+  const [editSheetOpen, setEditSheetOpen] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [budgetInput, setBudgetInput] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const openEditSheet = () => {
+    if (!user) return;
+    setNameInput(user.name);
+    const activeBudget = capitalBudget ?? getDefaultBudgetForBand(user.capitalBand);
+    setBudgetInput(activeBudget ? String(activeBudget) : '');
+    setEditSheetOpen(true);
+  };
+
+  const handleSaveProfile = async () => {
+    const trimmedName = nameInput.trim();
+    if (!trimmedName) {
+      toast.show('Nama tidak boleh kosong.', 'error');
+      return;
+    }
+    const parsedBudget = budgetInput ? parseInt(budgetInput.replace(/[^0-9]/g, ''), 10) : NaN;
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        name: trimmedName,
+        ...(!isNaN(parsedBudget) && parsedBudget > 0 ? { capitalBudget: parsedBudget } : {}),
+      });
+      toast.show('Profil & modal tersinkronisasi.', 'success');
+      setEditSheetOpen(false);
+    } catch {
+      toast.show('Gagal menyimpan profil.', 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleResetDemo = () => {
+    Alert.alert(
+      'Reset Data Demo',
+      'Hapus semua data tersimpan (profil, modal usaha, draf analisis, preferensi, dan sesi)?',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus & Reset',
+          style: 'destructive',
+          onPress: async () => {
+            await Promise.all([resetUiStorage(), resetSessionStorage()]);
+            toast.show('Semua data tersimpan berhasil direset.', 'info');
+            router.replace('/');
+          },
+        },
+      ],
+    );
+  };
 
   if (!user) {
     return (
@@ -77,6 +161,10 @@ export default function AccountTabScreen() {
     ]);
   };
 
+  const activeCapitalDisplay = capitalBudget
+    ? `${formatRupiah(capitalBudget)} (${getCapitalBandLabel(user.capitalBand)})`
+    : getCapitalBandLabel(user.capitalBand);
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -95,12 +183,78 @@ export default function AccountTabScreen() {
               )}
             </View>
           </View>
+          <Pressable
+            onPress={openEditSheet}
+            style={styles.editProfileBtn}
+            accessibilityLabel="Edit profil"
+            accessibilityRole="button"
+          >
+            <Edit3 size={16} color={colors.primary} strokeWidth={2} />
+            <Text style={styles.editProfileText}>Edit</Text>
+          </Pressable>
         </View>
 
-        <Card style={styles.capitalCard}>
-          <Text style={styles.capitalLabel}>Modal</Text>
-          <Text style={styles.capitalValue}>{getCapitalBandLabel(user.capitalBand)}</Text>
-        </Card>
+        <Pressable onPress={() => router.push('/profile/capital')}>
+          <Card style={styles.capitalCard}>
+            <View>
+              <Text style={styles.capitalLabel}>Modal Usaha</Text>
+              <Text style={styles.capitalValue}>{activeCapitalDisplay}</Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSubtle} strokeWidth={2} />
+          </Card>
+        </Pressable>
+
+        {/* Toggleable Lifecycle Status Badge & Log Card (Sprint 10 Demo) */}
+        <View style={styles.lifecycleHeaderRow}>
+          <View style={styles.lifecycleTitleWrap}>
+            <Activity size={15} color={colors.textMuted} strokeWidth={2} />
+            <Text style={styles.lifecycleTitle}>Status Siklus Hidup (AppState)</Text>
+          </View>
+          <Pressable
+            onPress={() => setShowLifecycleIndicator(!showLifecycleIndicator)}
+            accessibilityLabel="Toggle indikator lifecycle"
+            accessibilityRole="button"
+          >
+            <Text style={styles.lifecycleToggleText}>
+              {showLifecycleIndicator ? 'Sembunyikan' : 'Tampilkan'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {showLifecycleIndicator && (
+          <Card style={styles.lifecycleCard}>
+            <View style={styles.lifecycleRow}>
+              <Text style={styles.lifecycleKey}>AppState Saat Ini:</Text>
+              <Badge
+                label={appState.toUpperCase()}
+                variant={appState === 'active' ? 'success' : 'warning'}
+              />
+            </View>
+            <View style={styles.lifecycleRow}>
+              <Text style={styles.lifecycleKey}>Background Terakhir:</Text>
+              <Text style={styles.lifecycleVal}>{formatTimeShort(lastBackgroundedAt)}</Text>
+            </View>
+            <View style={styles.lifecycleRow}>
+              <Text style={styles.lifecycleKey}>Auto-Save Draf:</Text>
+              <Text style={styles.lifecycleVal}>
+                {autoSaveStatus === 'saving'
+                  ? 'Menyimpan...'
+                  : autoSaveStatus === 'saved'
+                    ? `Tersimpan (${formatTimeShort(lastAutoSavedAt)})`
+                    : 'Siap'}
+              </Text>
+            </View>
+            {lifecycleLogs.length > 0 && (
+              <View style={styles.lifecycleLogsWrap}>
+                {lifecycleLogs.slice(0, 3).map((entry) => (
+                  <Text key={entry.id} style={styles.lifecycleLogLine} numberOfLines={1}>
+                    [{formatTimeShort(entry.at)}] {entry.from} → {entry.to}: {entry.note}
+                  </Text>
+                ))}
+              </View>
+            )}
+          </Card>
+        )}
 
         <View style={styles.menuList}>
           {menuItems.map((item, i) => {
@@ -130,7 +284,48 @@ export default function AccountTabScreen() {
           fullWidth
           icon={<LogOut size={18} color={colors.danger} strokeWidth={2} />}
         />
+        <View style={{ height: spacing.xs }} />
+        <Button
+          label="Clear Saved Data / Reset Demo"
+          onPress={handleResetDemo}
+          variant="secondary"
+          size="sm"
+          fullWidth
+          icon={<RotateCcw size={16} color={colors.primary} strokeWidth={2} />}
+        />
       </ScrollView>
+
+      <Sheet
+        visible={editSheetOpen}
+        onClose={() => setEditSheetOpen(false)}
+        title="Edit Profil & Modal"
+      >
+        <View style={styles.sheetForm}>
+          <Input
+            label="Nama Lengkap"
+            value={nameInput}
+            onChangeText={setNameInput}
+            placeholder="Masukkan nama tampilan"
+            autoCapitalize="words"
+            accessibilityLabel="Nama lengkap"
+          />
+          <Input
+            label="Batas Modal Usaha (Rp)"
+            value={budgetInput}
+            onChangeText={(t) => setBudgetInput(t.replace(/[^0-9]/g, ''))}
+            placeholder="Contoh: 15000000"
+            keyboardType="numeric"
+            accessibilityLabel="Batas modal usaha"
+          />
+          <View style={{ height: spacing.sm }} />
+          <Button
+            label="Simpan Perubahan"
+            onPress={handleSaveProfile}
+            loading={savingProfile}
+            fullWidth
+          />
+        </View>
+      </Sheet>
     </View>
   );
 }
@@ -250,5 +445,74 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.bodySmall,
     fontFamily: typography.fontFamily,
     color: colors.text,
+  },
+  editProfileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.small,
+    backgroundColor: colors.primarySoft,
+  },
+  editProfileText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.primary,
+  },
+  lifecycleHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  lifecycleTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  lifecycleTitle: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.textMuted,
+  },
+  lifecycleToggleText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.primary,
+  },
+  lifecycleCard: {
+    marginBottom: spacing.lg,
+    gap: spacing.xs,
+  },
+  lifecycleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  lifecycleKey: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamily,
+    color: colors.textMuted,
+  },
+  lifecycleVal: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.text,
+  },
+  lifecycleLogsWrap: {
+    marginTop: spacing.xs,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: 2,
+  },
+  lifecycleLogLine: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily,
+    color: colors.textSubtle,
+  },
+  sheetForm: {
+    gap: spacing.sm,
   },
 });

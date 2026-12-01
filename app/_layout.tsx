@@ -20,6 +20,7 @@ import { useUiStore } from '@/src/stores/ui';
 import { setupNotificationHandler } from '@/src/push/notifications';
 import { usePushRegistration } from '@/src/push/usePushRegistration';
 import { useNotificationResponse } from '@/src/push/useNotificationResponse';
+import { useAppLifecycle } from '@/src/hooks/useAppLifecycle';
 
 // [REQUIREMENT: Task 01 - Register Device for Notification]
 setupNotificationHandler();
@@ -29,6 +30,11 @@ function PushNotificationObserver() {
   usePushRegistration();
   // [REQUIREMENT: Task 03 - Handle Notification Response]
   useNotificationResponse();
+  return null;
+}
+
+function AppLifecycleObserver() {
+  useAppLifecycle({ syncGlobalStore: true });
   return null;
 }
 
@@ -58,12 +64,12 @@ export default function RootLayout() {
   const initializeSession = useSessionStore((s) => s.initialize);
   const isSessionInitialized = useSessionStore((s) => s.isInitialized);
   const initializeUi = useUiStore((s) => s.initialize);
+  const isUiHydrated = useUiStore((s) => s.isHydrated);
 
   useEffect(() => {
     async function prepare() {
       try {
-        await initializeSession();
-        await initializeUi();
+        await Promise.all([initializeSession(), initializeUi()]);
       } finally {
         setIsReady(true);
       }
@@ -73,15 +79,16 @@ export default function RootLayout() {
   }, [initializeSession, initializeUi]);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && isReady && isSessionInitialized) {
+    if ((fontsLoaded || fontError) && isReady && isSessionInitialized && isUiHydrated) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError, isReady, isSessionInitialized]);
+  }, [fontsLoaded, fontError, isReady, isSessionInitialized, isUiHydrated]);
 
   if (
     (!fontsLoaded && !fontError) ||
     !isReady ||
-    !isSessionInitialized
+    !isSessionInitialized ||
+    !isUiHydrated
   ) {
     return null;
   }
@@ -93,6 +100,7 @@ export default function RootLayout() {
           <ErrorBoundary>
             <ToastProvider>
               <PushNotificationObserver />
+              <AppLifecycleObserver />
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="auth" options={{ headerShown: false }} />
