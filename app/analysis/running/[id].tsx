@@ -20,18 +20,22 @@ export default function AnalysisRunningScreen() {
   useEffect(() => {
     let active = true;
     let attempt = 0;
-    const steps = ['Mengumpulkan data', 'Menganalisis', 'Menyusun hasil'];
+    const controller = new AbortController();
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let redirectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const poll = async () => {
-      if (!active) return;
+      if (!active || controller.signal.aborted) return;
       attempt++;
       try {
-        const analysis = await getService().getAnalysis(id);
-        if (!active) return;
+        const analysis = await getService().getAnalysis(id, controller.signal);
+        if (!active || controller.signal.aborted) return;
         if (analysis.status === 'COMPLETED') {
           setStep(2);
           setProgress(100);
-          setTimeout(() => router.replace(`/analysis/${id}`), 500);
+          redirectTimer = setTimeout(() => {
+            if (active) router.replace(`/analysis/${id}`);
+          }, 500);
           return;
         }
         if (analysis.status === 'FAILED') {
@@ -43,26 +47,31 @@ export default function AnalysisRunningScreen() {
           setProgress(60);
         }
         if (attempt < 40) {
-          setTimeout(poll, 2000);
+          pollTimer = setTimeout(poll, 2000);
         } else {
           setFailed(true);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         if (active && attempt < 40) {
-          setTimeout(poll, 2000);
+          pollTimer = setTimeout(poll, 2000);
         }
       }
     };
 
     const progressInterval = setInterval(() => {
+      if (!active) return;
       setProgress((p) => Math.min(p + 5, 50));
     }, 300);
 
-    setTimeout(poll, 1500);
+    pollTimer = setTimeout(poll, 1500);
 
     return () => {
       active = false;
+      controller.abort();
       clearInterval(progressInterval);
+      if (pollTimer) clearTimeout(pollTimer);
+      if (redirectTimer) clearTimeout(redirectTimer);
     };
   }, [id, router]);
 

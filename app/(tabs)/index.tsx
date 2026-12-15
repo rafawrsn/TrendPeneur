@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,13 @@ import {
   RefreshControl,
   FlatList,
   Pressable,
+  ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, Search, Sparkles, Camera, Wallet } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
-import { getService } from '@/src/api';
+import { getService, type TrendingProduct } from '@/src/api';
 import { useSessionStore } from '@/src/stores/session';
 import { useUiStore } from '@/src/stores/ui';
 import { ProductCard } from '@/src/components/features/ProductCard';
@@ -24,6 +25,8 @@ import { getCapitalBandLabel } from '@/src/config/constants';
 import { formatRupiahShort } from '@/src/utils/format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+const PAGE_SIZE = 10;
+
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -32,22 +35,147 @@ export default function HomeScreen() {
   const selectedCategory = useUiStore((s) => s.lastSelectedCategory);
   const setSelectedCategory = useUiStore((s) => s.setLastSelectedCategory);
   const [refreshing, setRefreshing] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  const capitalDisplay = capitalBudget
-    ? formatRupiahShort(capitalBudget)
-    : getCapitalBandLabel(user?.capitalBand);
+  const loadMoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (loadMoreTimerRef.current) {
+        clearTimeout(loadMoreTimerRef.current);
+      }
+    };
+  }, []);
+
+  const capitalDisplay = useMemo(
+    () => (capitalBudget ? formatRupiahShort(capitalBudget) : getCapitalBandLabel(user?.capitalBand)),
+    [capitalBudget, user?.capitalBand],
+  );
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['trending', selectedCategory],
-    queryFn: () => getService().getTrendingProducts(selectedCategory === ALL_CATEGORY_SLUG ? undefined : selectedCategory, 10),
+    queryFn: ({ signal }) =>
+      getService().getTrendingProducts(
+        selectedCategory === ALL_CATEGORY_SLUG ? undefined : selectedCategory,
+        50,
+        signal,
+      ),
     staleTime: 5 * 60 * 1000,
   });
 
+  // Memoize sorted product list to avoid recalculations on unrelated state changes
+  const allProducts = useMemo(() => {
+    if (!data) return [];
+    return [...data].sort((a, b) => b.momentum - a.momentum);
+  }, [data]);
+
+  // Client-side pagination slice (PAGE_SIZE = 10)
+  const paginatedData = useMemo(
+    () => allProducts.slice(0, visibleCount),
+    [allProducts, visibleCount],
+  );
+
+  const hasMore = paginatedData.length < allProducts.length;
+
+  const handleSelectCategory = useCallback(
+    (categorySlug: string) => {
+      if (loadMoreTimerRef.current) {
+        clearTimeout(loadMoreTimerRef.current);
+        loadMoreTimerRef.current = null;
+      }
+      setIsLoadingMore(false);
+      setVisibleCount(PAGE_SIZE);
+      setSelectedCategory(categorySlug);
+    },
+    [setSelectedCategory],
+  );
+
+  const handleSelectProduct = useCallback(
+    (slug: string) => {
+      router.push(`/product/${slug}` as Href);
+    },
+    [router],
+  );
+
+  const handleLoadMore = useCallback(() => {
+    if (!hasMore || isLoadingMore || isLoading) return;
+    setIsLoadingMore(true);
+    if (loadMoreTimerRef.current) {
+      clearTimeout(loadMoreTimerRef.current);
+    }
+    loadMoreTimerRef.current = setTimeout(() => {
+      if (!isMountedRef.current) return;
+      setVisibleCount((prev) => prev + PAGE_SIZE);
+      setIsLoadingMore(false);
+    }, 150);
+  }, [hasMore, isLoadingMore, isLoading]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    setVisibleCount(PAGE_SIZE);
     await refetch();
-    setRefreshing(false);
+    if (isMountedRef.current) {
+      setRefreshing(false);
+    }
   }, [refetch]);
+
+  const keyExtractor = useCallback((item: TrendingProduct) => item.product.slug, []);
+
+  const renderItem = useCallback(
+    ({ item }: { item: TrendingProduct }) => (
+      <ProductCard item={item} onSelect={handleSelectProduct} />
+    ),
+    [handleSelectProduct],
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <View style={styles.sectionHeader}>
+        {user && (
+          <View style={styles.profileStrip}>
+            <Text style={styles.profileGreeting} numberOfLines={1}>
+              Halo, <Text style={styles.profileGreetingBold}>{user.name}</Text>
+            </Text>
+            <Pressable
+              style={styles.capitalPill}
+              onPress={() => router.push('/profile/capital')}
+              accessibilityLabel="Ubah modal usaha"
+              accessibilityRole="button"
+            >
+              <Wallet size={13} color={colors.primary} strokeWidth={2} />
+              <Text style={styles.capitalPillText}>Modal: {capitalDisplay}</Text>
+            </Pressable>
+          </View>
+        )}
+        <Text style={styles.sectionTitle}>Sedang Naik</Text>
+        {!user && (
+          <Pressable
+            style={styles.guestBanner}
+            onPress={() => router.push('/auth/login')}
+          >
+            <Sparkles size={16} color={colors.primary} strokeWidth={2} />
+            <Text style={styles.guestBannerText}>Buka AI Analyst untuk prediksi 5-10 tahun</Text>
+          </Pressable>
+        )}
+      </View>
+    ),
+    [user, capitalDisplay, router],
+  );
+
+  const listFooter = useMemo(() => {
+    if (!isLoadingMore && !hasMore) return undefined;
+    if (!isLoadingMore) return <View style={styles.footerSpacer} />;
+    return (
+      <View style={styles.footerLoader}>
+        <ActivityIndicator size="small" color={colors.primary} />
+        <Text style={styles.footerText}>Memuat produk lainnya...</Text>
+      </View>
+    );
+  }, [isLoadingMore, hasMore]);
 
   return (
     <View style={styles.container}>
@@ -95,14 +223,14 @@ export default function HomeScreen() {
           <Chip
             label="Semua"
             selected={selectedCategory === ALL_CATEGORY_SLUG}
-            onPress={() => setSelectedCategory(ALL_CATEGORY_SLUG)}
+            onPress={() => handleSelectCategory(ALL_CATEGORY_SLUG)}
           />
           {CATEGORIES.map((cat) => (
             <Chip
               key={cat.slug}
               label={cat.name}
               selected={selectedCategory === cat.slug}
-              onPress={() => setSelectedCategory(cat.slug)}
+              onPress={() => handleSelectCategory(cat.slug)}
             />
           ))}
         </ScrollView>
@@ -111,45 +239,12 @@ export default function HomeScreen() {
       {/* Product list – takes all remaining vertical space */}
       <View style={styles.listWrapper}>
         <FlatList
-          data={data}
-          keyExtractor={(item) => item.product.slug}
-          renderItem={({ item }) => (
-            <ProductCard
-              item={item}
-              onPress={() => router.push(`/product/${item.product.slug}`)}
-            />
-          )}
+          data={paginatedData}
+          keyExtractor={keyExtractor}
+          renderItem={renderItem}
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl }}
-          ListHeaderComponent={() => (
-            <View style={styles.sectionHeader}>
-              {user && (
-                <View style={styles.profileStrip}>
-                  <Text style={styles.profileGreeting} numberOfLines={1}>
-                    Halo, <Text style={styles.profileGreetingBold}>{user.name}</Text>
-                  </Text>
-                  <Pressable
-                    style={styles.capitalPill}
-                    onPress={() => router.push('/profile/capital')}
-                    accessibilityLabel="Ubah modal usaha"
-                    accessibilityRole="button"
-                  >
-                    <Wallet size={13} color={colors.primary} strokeWidth={2} />
-                    <Text style={styles.capitalPillText}>Modal: {capitalDisplay}</Text>
-                  </Pressable>
-                </View>
-              )}
-              <Text style={styles.sectionTitle}>Sedang Naik</Text>
-              {!user && (
-                <Pressable
-                  style={styles.guestBanner}
-                  onPress={() => router.push('/auth/login')}
-                >
-                  <Sparkles size={16} color={colors.primary} strokeWidth={2} />
-                  <Text style={styles.guestBannerText}>Buka AI Analyst untuk prediksi 5-10 tahun</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
+          ListHeaderComponent={listHeader}
+          ListFooterComponent={listFooter}
           ListEmptyComponent={
             !isLoading && !isError ? (
               <View style={styles.emptyContainer}>
@@ -160,7 +255,12 @@ export default function HomeScreen() {
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
           }
-          ItemSeparatorComponent={() => <View style={{ height: 0 }} />}
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.4}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={true}
           showsVerticalScrollIndicator={false}
         />
 
@@ -311,6 +411,21 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: typography.sizes.bodySmall,
+    color: colors.textMuted,
+  },
+  footerSpacer: {
+    height: spacing.md,
+  },
+  footerLoader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+  },
+  footerText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
     color: colors.textMuted,
   },
 });

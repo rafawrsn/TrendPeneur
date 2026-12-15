@@ -33,14 +33,31 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+// Bounded LRU cache for generated trend series to avoid recalculating PRNG/trig math
+const MAX_SERIES_CACHE = 120;
+const seriesCache = new Map<string, TrendPoint[]>();
+
+export function clearSeriesCache(): void {
+  seriesCache.clear();
+}
+
 /**
  * Generate monthly trend points for the last `months` months ending at current month.
- * Values on 0-100 scale.
+ * Values on 0-100 scale. Memoized by slug, archetype, timeframe, and month.
  */
 export function generateSeries(slug: string, archetype: Archetype, months = 120): TrendPoint[] {
+  const now = new Date();
+  const cacheKey = `${slug}:${archetype}:${months}:${now.getFullYear()}-${now.getMonth() + 1}`;
+  const cached = seriesCache.get(cacheKey);
+  if (cached) {
+    // Refresh recency for LRU behavior
+    seriesCache.delete(cacheKey);
+    seriesCache.set(cacheKey, cached);
+    return cached;
+  }
+
   const seed = hashString(slug);
   const rng = mulberry32(seed);
-  const now = new Date();
   const points: TrendPoint[] = [];
 
   for (let i = months - 1; i >= 0; i--) {
@@ -89,6 +106,14 @@ export function generateSeries(slug: string, archetype: Archetype, months = 120)
 
     points.push({ period, value: clamp(Math.round(value), 2, 98) });
   }
+
+  if (seriesCache.size >= MAX_SERIES_CACHE) {
+    const oldestKey = seriesCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      seriesCache.delete(oldestKey);
+    }
+  }
+  seriesCache.set(cacheKey, points);
 
   return points;
 }

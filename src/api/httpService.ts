@@ -32,6 +32,12 @@ async function request<T>(
   options: RequestInit = {},
   isAuth = true,
 ): Promise<T> {
+  if (options.signal?.aborted) {
+    const abortErr = new Error('Request aborted');
+    abortErr.name = 'AbortError';
+    throw abortErr;
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options.headers as Record<string, string>) ?? {}),
@@ -43,11 +49,12 @@ async function request<T>(
   let res = await fetch(`${API_URL}${path}`, { ...options, headers });
 
   // 401 → try refresh once
-  if (res.status === 401 && isAuth && refreshToken) {
+  if (res.status === 401 && isAuth && refreshToken && !options.signal?.aborted) {
     const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: options.signal,
     });
     if (refreshRes.ok) {
       const refreshData = await refreshRes.json();
@@ -67,33 +74,33 @@ async function request<T>(
 }
 
 export class HttpTrendPreneurService implements TrendPreneurService {
-  async getCategories(): Promise<Category[]> {
-    return request('/categories', {}, false);
+  async getCategories(signal?: AbortSignal): Promise<Category[]> {
+    return request('/categories', { signal }, false);
   }
 
-  async getTrendingProducts(category?: string, limit?: number): Promise<TrendingProduct[]> {
+  async getTrendingProducts(category?: string, limit?: number, signal?: AbortSignal): Promise<TrendingProduct[]> {
     const params = new URLSearchParams();
     if (category) params.set('category', category);
     if (limit) params.set('limit', String(limit));
-    return request(`/products/trending?${params}`, {}, false);
+    return request(`/products/trending?${params}`, { signal }, false);
   }
 
-  async searchProducts(q: string, category?: string): Promise<Product[]> {
+  async searchProducts(q: string, category?: string, signal?: AbortSignal): Promise<Product[]> {
     const params = new URLSearchParams({ q });
     if (category) params.set('category', category);
-    return request(`/products/search?${params}`, {}, false);
+    return request(`/products/search?${params}`, { signal }, false);
   }
 
-  async suggestProducts(q: string): Promise<Product[]> {
-    return request(`/products/suggest?q=${encodeURIComponent(q)}`, {}, false);
+  async suggestProducts(q: string, signal?: AbortSignal): Promise<Product[]> {
+    return request(`/products/suggest?q=${encodeURIComponent(q)}`, { signal }, false);
   }
 
-  async getProduct(slug: string): Promise<Product> {
-    return request(`/products/${slug}`, {}, false);
+  async getProduct(slug: string, signal?: AbortSignal): Promise<Product> {
+    return request(`/products/${slug}`, { signal }, false);
   }
 
-  async getTrend(slug: string, range: TrendRange): Promise<TrendSeries> {
-    return request(`/products/${slug}/trend?range=${range}`, {}, false);
+  async getTrend(slug: string, range: TrendRange, signal?: AbortSignal): Promise<TrendSeries> {
+    return request(`/products/${slug}/trend?range=${range}`, { signal }, false);
   }
 
   async submitProductSuggestion(name: string): Promise<void> {
@@ -159,8 +166,8 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     }, false);
   }
 
-  async getMe(): Promise<User> {
-    return request('/me');
+  async getMe(signal?: AbortSignal): Promise<User> {
+    return request('/me', { signal });
   }
 
   async updateCapital(input: { capitalBand: string; businessMode?: string; timeCommitment?: string; experience?: string }): Promise<User> {
@@ -180,8 +187,8 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     setTokens(null, null);
   }
 
-  async getNotifications(): Promise<AppNotification[]> {
-    return request('/me/notifications');
+  async getNotifications(signal?: AbortSignal): Promise<AppNotification[]> {
+    return request('/me/notifications', { signal });
   }
 
   async markNotificationRead(id: string): Promise<void> {
@@ -206,8 +213,8 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     });
   }
 
-  async getNotificationPreferences(): Promise<NotificationPreferences> {
-    return request('/me/notification-preferences');
+  async getNotificationPreferences(signal?: AbortSignal): Promise<NotificationPreferences> {
+    return request('/me/notification-preferences', { signal });
   }
 
   async updateNotificationPreferences(
@@ -219,12 +226,12 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     });
   }
 
-  async getSubscription(): Promise<Subscription> {
-    return request('/me/subscription');
+  async getSubscription(signal?: AbortSignal): Promise<Subscription> {
+    return request('/me/subscription', { signal });
   }
 
-  async getAiQuota(): Promise<AnalysisQuota> {
-    return request('/me/ai-quota');
+  async getAiQuota(signal?: AbortSignal): Promise<AnalysisQuota> {
+    return request('/me/ai-quota', { signal });
   }
 
   async createPayment(input: { planCode: string }): Promise<PaymentRequest> {
@@ -234,16 +241,16 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     });
   }
 
-  async getActivePayment(): Promise<PaymentRequest | null> {
-    return request('/payments/active');
+  async getActivePayment(signal?: AbortSignal): Promise<PaymentRequest | null> {
+    return request('/payments/active', { signal });
   }
 
-  async getPayments(): Promise<PaymentRequest[]> {
-    return request('/payments');
+  async getPayments(signal?: AbortSignal): Promise<PaymentRequest[]> {
+    return request('/payments', { signal });
   }
 
-  async getPayment(id: string): Promise<PaymentRequest> {
-    return request(`/payments/${id}`);
+  async getPayment(id: string, signal?: AbortSignal): Promise<PaymentRequest> {
+    return request(`/payments/${id}`, { signal });
   }
 
   async uploadProof(input: { paymentId: string; fileUri: string; fileName: string; fileSize: number; fileType: string; note?: string }): Promise<PaymentRequest> {
@@ -299,12 +306,12 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     };
   }
 
-  async getAnalysis(id: string): Promise<Analysis> {
-    return request(`/analyses/${id}`);
+  async getAnalysis(id: string, signal?: AbortSignal): Promise<Analysis> {
+    return request(`/analyses/${id}`, { signal });
   }
 
-  async getAnalyses(): Promise<Analysis[]> {
-    return request('/analyses');
+  async getAnalyses(signal?: AbortSignal): Promise<Analysis[]> {
+    return request('/analyses', { signal });
   }
 
   async deleteAnalysis(id: string): Promise<void> {

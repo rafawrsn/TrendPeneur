@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   Pressable,
   Image,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
@@ -33,10 +34,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function CameraScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const toast = useToast();
 
   // [REQUIREMENT: SENSOR KAMERA - Ref untuk memanggil fungsi hardware kamera]
   const cameraRef = useRef<CameraView>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // [REQUIREMENT: SENSOR KAMERA - Manajemen Izin Akses Sensor Kamera]
   const [permission, requestPermission] = useCameraPermissions();
@@ -57,21 +67,21 @@ export default function CameraScreen() {
   const [capturedPhotoUri, setCapturedPhotoUri] = useState<string | null>(null);
 
   // Fungsi toggle pergantian sensor kamera (Depan <-> Belakang)
-  const toggleCameraFacing = () => {
+  const toggleCameraFacing = useCallback(() => {
     setFacing((current) => (current === 'back' ? 'front' : 'back'));
-  };
+  }, []);
 
   // Fungsi toggle mode flash
-  const toggleFlash = () => {
+  const toggleFlash = useCallback(() => {
     setFlash((current) => {
       if (current === 'off') return 'on';
       if (current === 'on') return 'auto';
       return 'off';
     });
-  };
+  }, []);
 
   // Fungsi mengambil gambar dari sensor kamera
-  const handleTakePhoto = async () => {
+  const handleTakePhoto = useCallback(async () => {
     if (!cameraRef.current || !isCameraReady || isTakingPhoto) {
       return;
     }
@@ -79,31 +89,35 @@ export default function CameraScreen() {
     try {
       setIsTakingPhoto(true);
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
+        quality: 0.75,
         skipProcessing: false,
       });
 
-      if (photo?.uri) {
+      if (photo?.uri && isMountedRef.current) {
         setCapturedPhotoUri(photo.uri);
         toast.show('Foto berhasil diambil dari sensor kamera!', 'success');
       }
     } catch {
-      toast.show('Gagal mengambil foto. Silakan coba lagi.', 'error');
+      if (isMountedRef.current) {
+        toast.show('Gagal mengambil foto. Silakan coba lagi.', 'error');
+      }
     } finally {
-      setIsTakingPhoto(false);
+      if (isMountedRef.current) {
+        setIsTakingPhoto(false);
+      }
     }
-  };
+  }, [isCameraReady, isTakingPhoto, toast]);
 
   // Fungsi konfirmasi hasil foto
-  const handleUsePhoto = () => {
+  const handleUsePhoto = useCallback(() => {
     toast.show('Foto berhasil disimpan / digunakan!', 'success');
     router.back();
-  };
+  }, [toast, router]);
 
   // Fungsi foto ulang
-  const handleRetake = () => {
+  const handleRetake = useCallback(() => {
     setCapturedPhotoUri(null);
-  };
+  }, []);
 
   // 1. Loading state izin kamera
   if (!permission) {
@@ -152,7 +166,13 @@ export default function CameraScreen() {
     return (
       <View style={styles.container}>
         <StatusBar style="light" />
-        <Image source={{ uri: capturedPhotoUri }} style={styles.previewImage} resizeMode="cover" />
+        <Image
+          source={{ uri: capturedPhotoUri }}
+          style={[styles.previewImage, { width: screenWidth, height: screenHeight }]}
+          resizeMode="cover"
+          resizeMethod="resize"
+          fadeDuration={0}
+        />
 
         {/* Header Preview */}
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>

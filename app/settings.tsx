@@ -82,15 +82,17 @@ export default function SettingsScreen() {
   useEffect(() => {
     if (!user) return;
     let isMounted = true;
+    const controller = new AbortController();
 
     async function loadPreferences() {
       try {
-        const prefs = await getService().getNotificationPreferences();
-        if (isMounted) {
+        const prefs = await getService().getNotificationPreferences(controller.signal);
+        if (isMounted && !controller.signal.aborted) {
           setTrendAlerts(prefs.trendAlerts);
           setAnalysisReady(prefs.analysisReady);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         // Fallback default
       }
     }
@@ -98,6 +100,7 @@ export default function SettingsScreen() {
     loadPreferences();
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [user]);
 

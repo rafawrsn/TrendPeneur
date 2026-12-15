@@ -52,12 +52,12 @@ export interface RatingInput {
 
 export interface TrendPreneurService {
   // Public
-  getCategories(): Promise<Category[]>;
-  getTrendingProducts(category?: string, limit?: number): Promise<TrendingProduct[]>;
-  searchProducts(q: string, category?: string): Promise<Product[]>;
-  suggestProducts(q: string): Promise<Product[]>;
-  getProduct(slug: string): Promise<Product>;
-  getTrend(slug: string, range: TrendRange): Promise<TrendSeries>;
+  getCategories(signal?: AbortSignal): Promise<Category[]>;
+  getTrendingProducts(category?: string, limit?: number, signal?: AbortSignal): Promise<TrendingProduct[]>;
+  searchProducts(q: string, category?: string, signal?: AbortSignal): Promise<Product[]>;
+  suggestProducts(q: string, signal?: AbortSignal): Promise<Product[]>;
+  getProduct(slug: string, signal?: AbortSignal): Promise<Product>;
+  getTrend(slug: string, range: TrendRange, signal?: AbortSignal): Promise<TrendSeries>;
   submitProductSuggestion(name: string): Promise<void>;
 
   // Auth
@@ -70,10 +70,10 @@ export interface TrendPreneurService {
   forgotPassword(email: string): Promise<void>;
 
   // Account
-  getMe(): Promise<User>;
+  getMe(signal?: AbortSignal): Promise<User>;
   updateCapital(input: CapitalInput): Promise<User>;
   deleteAccount(): Promise<void>;
-  getNotifications(): Promise<AppNotification[]>;
+  getNotifications(signal?: AbortSignal): Promise<AppNotification[]>;
   markNotificationRead(id: string): Promise<void>;
 
   // Push & Device Notifications
@@ -84,18 +84,18 @@ export interface TrendPreneurService {
     platform: 'ios' | 'android';
   }): Promise<void>;
   unregisterDevice(pushToken: string): Promise<void>;
-  getNotificationPreferences(): Promise<NotificationPreferences>;
+  getNotificationPreferences(signal?: AbortSignal): Promise<NotificationPreferences>;
   updateNotificationPreferences(p: Partial<NotificationPreferences>): Promise<NotificationPreferences>;
 
   // Subscription
-  getSubscription(): Promise<Subscription>;
-  getAiQuota(): Promise<AnalysisQuota>;
+  getSubscription(signal?: AbortSignal): Promise<Subscription>;
+  getAiQuota(signal?: AbortSignal): Promise<AnalysisQuota>;
 
   // Payments
   createPayment(input: CreatePaymentInput): Promise<PaymentRequest>;
-  getActivePayment(): Promise<PaymentRequest | null>;
-  getPayments(): Promise<PaymentRequest[]>;
-  getPayment(id: string): Promise<PaymentRequest>;
+  getActivePayment(signal?: AbortSignal): Promise<PaymentRequest | null>;
+  getPayments(signal?: AbortSignal): Promise<PaymentRequest[]>;
+  getPayment(id: string, signal?: AbortSignal): Promise<PaymentRequest>;
   uploadProof(input: UploadProofInput): Promise<PaymentRequest>;
   cancelPayment(id: string): Promise<void>;
 
@@ -111,8 +111,8 @@ export interface TrendPreneurService {
     quotaRemaining: number;
     quotaResetAt: string;
   }>;
-  getAnalysis(id: string): Promise<Analysis>;
-  getAnalyses(): Promise<Analysis[]>;
+  getAnalysis(id: string, signal?: AbortSignal): Promise<Analysis>;
+  getAnalyses(signal?: AbortSignal): Promise<Analysis[]>;
   deleteAnalysis(id: string): Promise<void>;
   rateAnalysis(id: string, input: RatingInput): Promise<Analysis>;
 }

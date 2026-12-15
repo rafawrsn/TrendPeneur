@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Image, Alert } from 'react-native';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  Image,
+  useWindowDimensions,
+} from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Camera, Image as ImageIcon, X, Upload } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
@@ -19,6 +27,7 @@ export default function UploadProofScreen() {
   const { paymentId } = useLocalSearchParams<{ paymentId: string }>();
   useRequireAuth({ returnTo: `/premium/upload-proof?paymentId=${paymentId ?? ''}` });
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const toast = useToast();
 
   const [imageUri, setImageUri] = useState<string | null>(null);
@@ -28,6 +37,22 @@ export default function UploadProofScreen() {
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+
+  const isMountedRef = useRef(true);
+  const uploadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (uploadIntervalRef.current) {
+        clearInterval(uploadIntervalRef.current);
+        uploadIntervalRef.current = null;
+      }
+    };
+  }, []);
+
+  const previewWidth = Math.max(200, windowWidth - spacing.lg * 4);
 
   const pickFromGallery = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -87,19 +112,22 @@ export default function UploadProofScreen() {
     setFileType(`image/${ext}`);
   };
 
-  const handleUpload = async () => {
+  const handleUpload = useCallback(async () => {
     if (!imageUri) {
       toast.show('Pilih bukti pembayaran dulu.', 'error');
       return;
     }
     setUploading(true);
     setProgress(10);
-    try {
-      // Simulate progress
-      const interval = setInterval(() => {
-        setProgress((p) => Math.min(p + 20, 80));
-      }, 300);
+    if (uploadIntervalRef.current) {
+      clearInterval(uploadIntervalRef.current);
+    }
+    uploadIntervalRef.current = setInterval(() => {
+      if (!isMountedRef.current) return;
+      setProgress((p) => Math.min(p + 20, 80));
+    }, 300);
 
+    try {
       await getService().uploadProof({
         paymentId,
         fileUri: imageUri,
@@ -109,18 +137,25 @@ export default function UploadProofScreen() {
         note: note.trim() || undefined,
       });
 
-      clearInterval(interval);
+      if (!isMountedRef.current) return;
       setProgress(100);
       toast.show('Bukti pembayaran diunggah. Menunggu verifikasi.', 'success');
       router.replace('/premium/status');
     } catch (e) {
+      if (!isMountedRef.current) return;
       setProgress(0);
       if (e instanceof ApiError) toast.show(e.indonesianMessage, 'error');
       else toast.show('Gagal mengunggah. Coba lagi.', 'error');
     } finally {
-      setUploading(false);
+      if (uploadIntervalRef.current) {
+        clearInterval(uploadIntervalRef.current);
+        uploadIntervalRef.current = null;
+      }
+      if (isMountedRef.current) {
+        setUploading(false);
+      }
     }
-  };
+  }, [imageUri, paymentId, fileName, fileSize, fileType, note, toast, router]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -136,7 +171,13 @@ export default function UploadProofScreen() {
         {imageUri ? (
           <Card style={styles.previewCard}>
             <View style={styles.previewWrapper}>
-              <Image source={{ uri: imageUri }} style={styles.previewImage} resizeMode="cover" />
+              <Image
+                source={{ uri: imageUri }}
+                style={[styles.previewImage, { width: previewWidth, height: 200 }]}
+                resizeMode="cover"
+                resizeMethod="resize"
+                fadeDuration={0}
+              />
               <Pressable
                 style={styles.removeButton}
                 onPress={() => { setImageUri(null); setFileName(''); }}

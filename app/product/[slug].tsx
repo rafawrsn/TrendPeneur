@@ -30,12 +30,12 @@ export default function ProductDetailScreen() {
 
   const { data: product, isLoading: productLoading } = useQuery({
     queryKey: ['product', slug],
-    queryFn: () => getService().getProduct(slug),
+    queryFn: ({ signal }) => getService().getProduct(slug, signal),
   });
 
   const { data: trend, isLoading: trendLoading, isError, refetch } = useQuery({
     queryKey: ['trend', slug, range],
-    queryFn: () => getService().getTrend(slug, range),
+    queryFn: ({ signal }) => getService().getTrend(slug, range, signal),
   });
 
   const handleAiCta = () => {

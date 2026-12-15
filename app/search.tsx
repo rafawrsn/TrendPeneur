@@ -1,7 +1,15 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ArrowLeft, Search, X, Clock, Plus } from 'lucide-react-native';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  Pressable,
+  TouchableOpacity,
+  ActivityIndicator,
+} from 'react-native';
+import { useRouter, type Href } from 'expo-router';
+import { ArrowLeft, Search, X, Clock } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { useDebounce } from '@/src/hooks/useDebounce';
 import { useUiStore } from '@/src/stores/ui';
@@ -17,6 +25,12 @@ import { CATEGORIES } from '@/src/mock/categories';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Product } from '@/src/api/types';
 
+const PAGE_SIZE = 10;
+
+const CATEGORY_NAME_MAP: Record<string, string> = Object.fromEntries(
+  CATEGORIES.map((c) => [c.slug, c.name]),
+);
+
 export default function SearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -24,29 +38,79 @@ export default function SearchScreen() {
   const [query, setQuery] = useState('');
   const [showSuggestSheet, setShowSuggestSheet] = useState(false);
   const [suggestName, setSuggestName] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const debouncedQuery = useDebounce(query, 250);
   const { recentSearches, addRecentSearch, clearRecentSearches } = useUiStore();
 
+  const loadMoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (loadMoreTimerRef.current) {
+        clearTimeout(loadMoreTimerRef.current);
+      }
+    };
+  }, []);
+
   const { data: suggestions } = useQuery({
     queryKey: ['suggest', debouncedQuery],
-    queryFn: () => getService().suggestProducts(debouncedQuery),
+    queryFn: ({ signal }) => getService().suggestProducts(debouncedQuery, signal),
     enabled: debouncedQuery.length >= 2,
   });
 
   const { data: results, isLoading } = useQuery({
     queryKey: ['search', debouncedQuery],
-    queryFn: () => getService().searchProducts(debouncedQuery),
+    queryFn: ({ signal }) => getService().searchProducts(debouncedQuery, undefined, signal),
     enabled: debouncedQuery.length >= 2,
   });
 
+  const sortedResults = useMemo(() => {
+    if (!results) return [];
+    const ql = debouncedQuery.trim().toLowerCase();
+    return [...results].sort((a, b) => {
+      const aStarts = a.name.toLowerCase().startsWith(ql) ? 0 : 1;
+      const bStarts = b.name.toLowerCase().startsWith(ql) ? 0 : 1;
+      if (aStarts !== bStarts) return aStarts - bStarts;
+      return a.name.localeCompare(b.name);
+    });
+  }, [results, debouncedQuery]);
+
+  const paginatedResults = useMemo(
+    () => sortedResults.slice(0, visibleCount),
+    [sortedResults, visibleCount],
+  );
+
+  const hasMore = paginatedResults.length < sortedResults.length;
   const showRecent = query.length < 2;
 
-  const handleSelectProduct = (slug: string) => {
-    if (query.trim()) addRecentSearch(query.trim());
-    router.push(`/product/${slug}`);
-  };
+  const handleQueryChange = useCallback((next: string) => {
+    if (loadMoreTimerRef.current) {
+      clearTimeout(loadMoreTimerRef.current);
+      loadMoreTimerRef.current = null;
+    }
+    setIsLoadingMore(false);
+    setVisibleCount(PAGE_SIZE);
+    setQuery(next);
+  }, []);
 
-  const handleSubmitSuggestion = async () => {
+  const handleClearQuery = useCallback(() => {
+    handleQueryChange('');
+  }, [handleQueryChange]);
+
+  const handleSelectProduct = useCallback(
+    (slug: string) => {
+      const trimmed = query.trim();
+      if (trimmed) addRecentSearch(trimmed);
+      router.push(`/product/${slug}` as Href);
+    },
+    [query, addRecentSearch, router],
+  );
+
+  const handleSubmitSuggestion = useCallback(async () => {
     if (!suggestName.trim()) return;
     try {
       await getService().submitProductSuggestion(suggestName.trim());
@@ -56,23 +120,53 @@ export default function SearchScreen() {
     } catch {
       toast.show('Gagal mengirim usulan. Coba lagi.', 'error');
     }
-  };
+  }, [suggestName, toast]);
 
-  const catName = (slug: string) => CATEGORIES.find((c) => c.slug === slug)?.name ?? slug;
+  const handleLoadMore = useCallback(() => {
+    if (!hasMore || isLoadingMore || isLoading) return;
+    setIsLoadingMore(true);
+    if (loadMoreTimerRef.current) {
+      clearTimeout(loadMoreTimerRef.current);
+    }
+    loadMoreTimerRef.current = setTimeout(() => {
+      if (!isMountedRef.current) return;
+      setVisibleCount((prev) => prev + PAGE_SIZE);
+      setIsLoadingMore(false);
+    }, 150);
+  }, [hasMore, isLoadingMore, isLoading]);
 
-  const renderItem = ({ item }: { item: Product }) => (
-    <Pressable
-      style={styles.resultItem}
-      onPress={() => handleSelectProduct(item.slug)}
-      accessibilityLabel={item.name}
-      accessibilityRole="button"
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={styles.resultName}>{item.name}</Text>
-        <Badge label={catName(item.category)} variant="neutral" style={{ marginTop: 4 }} />
-      </View>
-    </Pressable>
+  const keyExtractor = useCallback((item: Product) => item.slug, []);
+
+  const renderItem = useCallback(
+    ({ item }: { item: Product }) => (
+      <Pressable
+        style={styles.resultItem}
+        onPress={() => handleSelectProduct(item.slug)}
+        accessibilityLabel={item.name}
+        accessibilityRole="button"
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={styles.resultName}>{item.name}</Text>
+          <Badge
+            label={CATEGORY_NAME_MAP[item.category] ?? item.category}
+            variant="neutral"
+            style={{ marginTop: 4 }}
+          />
+        </View>
+      </Pressable>
+    ),
+    [handleSelectProduct],
   );
+
+  const listFooter = useMemo(() => {
+    if (!isLoadingMore) return undefined;
+    return (
+      <View style={styles.footerLoader}>
+        <ActivityIndicator size="small" color={colors.primary} />
+        <Text style={styles.footerText}>Memuat hasil lainnya...</Text>
+      </View>
+    );
+  }, [isLoadingMore]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -84,20 +178,18 @@ export default function SearchScreen() {
           <Search size={18} color={colors.textSubtle} strokeWidth={2} />
           <Input
             value={query}
-            onChangeText={setQuery}
+            onChangeText={handleQueryChange}
             placeholder="Cari produk..."
             accessibilityLabel="Kolom pencarian"
             style={styles.searchInput}
           />
           {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery('')} accessibilityLabel="Hapus" accessibilityRole="button">
+            <TouchableOpacity onPress={handleClearQuery} accessibilityLabel="Hapus" accessibilityRole="button">
               <X size={18} color={colors.textSubtle} strokeWidth={2} />
             </TouchableOpacity>
           )}
         </View>
-        
       </View>
-      
 
       {showRecent ? (
         <View style={styles.recentContainer}>
@@ -113,7 +205,7 @@ export default function SearchScreen() {
                 <Pressable
                   key={i}
                   style={styles.recentItem}
-                  onPress={() => setQuery(s)}
+                  onPress={() => handleQueryChange(s)}
                 >
                   <Clock size={16} color={colors.textSubtle} strokeWidth={2} />
                   <Text style={styles.recentText}>{s}</Text>
@@ -126,10 +218,11 @@ export default function SearchScreen() {
         </View>
       ) : (
         <FlatList
-          data={results}
-          keyExtractor={(item) => item.slug}
+          data={paginatedResults}
+          keyExtractor={keyExtractor}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl }}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxxl }}
+          ListFooterComponent={listFooter}
           ListEmptyComponent={
             !isLoading && debouncedQuery.length >= 2 ? (
               <EmptyState
@@ -140,6 +233,12 @@ export default function SearchScreen() {
               />
             ) : undefined
           }
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.4}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={true}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -286,5 +385,17 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily,
     color: colors.textMuted,
     marginBottom: spacing.md,
+  },
+  footerLoader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+  },
+  footerText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.textMuted,
   },
 });

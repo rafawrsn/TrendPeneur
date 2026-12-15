@@ -105,6 +105,7 @@ export function useNotificationResponse() {
     if (Platform.OS === 'web' || !isSessionInitialized) return;
 
     let isMounted = true;
+    let coldStartTimer: ReturnType<typeof setTimeout> | null = null;
     async function checkColdStart() {
       try {
         const response = await Notifications.getLastNotificationResponseAsync();
@@ -124,7 +125,7 @@ export function useNotificationResponse() {
         const target = resolveNotificationTarget(response.notification.request.content.data);
         if (target) {
           // Defer briefly to ensure navigation tree is fully mounted
-          setTimeout(() => {
+          coldStartTimer = setTimeout(() => {
             if (isMounted) {
               router.push(target);
             }
@@ -139,6 +140,7 @@ export function useNotificationResponse() {
 
     return () => {
       isMounted = false;
+      if (coldStartTimer) clearTimeout(coldStartTimer);
     };
   }, [isSessionInitialized, router, addEvent]);
 }

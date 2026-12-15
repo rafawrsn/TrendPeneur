@@ -25,25 +25,40 @@ export default function PaymentScreen() {
   const [countdown, setCountdown] = useState('');
 
   useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
     (async () => {
       try {
-        let active = await getService().getActivePayment();
-        if (!active) {
-          active = await getService().createPayment({ planCode: PLAN.code });
+        let fetched = await getService().getActivePayment(controller.signal);
+        if (!active || controller.signal.aborted) return;
+        if (!fetched) {
+          fetched = await getService().createPayment({ planCode: PLAN.code });
         }
-        setPayment(active);
+        if (active && !controller.signal.aborted) {
+          setPayment(fetched);
+        }
       } catch (e) {
+        if (e instanceof Error && e.name === 'AbortError') return;
+        if (!active) return;
         if (e instanceof ApiError) toast.show(e.indonesianMessage, 'error');
         else toast.show('Gagal memuat pembayaran.', 'error');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-  }, []);
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [toast]);
 
   useEffect(() => {
     if (!payment || payment.status !== 'PENDING_PAYMENT') return;
+    let active = true;
     const interval = setInterval(() => {
+      if (!active) return;
       const ms = new Date(payment.expiresAt).getTime() - Date.now();
       setCountdown(formatCountdown(ms));
       if (ms <= 0) {
@@ -51,7 +66,10 @@ export default function PaymentScreen() {
         setPayment((p: any) => p ? { ...p, status: 'EXPIRED' } : p);
       }
     }, 1000);
-    return () => clearInterval(interval);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, [payment]);
 
   const copyToClipboard = async (text: string, label: string) => {

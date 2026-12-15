@@ -1,20 +1,17 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, FlatList, RefreshControl } from 'react-native';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, ShieldCheck, X, ChevronDown, ChevronUp } from 'lucide-react-native';
-import { colors, typography, spacing, radius } from '@/src/theme/tokens';
+import { ArrowLeft, ShieldCheck, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { colors, typography, spacing } from '@/src/theme/tokens';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
-import { Badge } from '@/src/components/ui/Badge';
 import { PaymentStatusCard } from '@/src/components/features/PaymentStatusCard';
 import { useToast } from '@/src/components/ui/Toast';
 import { useSessionStore } from '@/src/stores/session';
 import { useRequireAuth } from '@/src/hooks/useRequireAuth';
 import { getService, ApiError, IS_MOCK } from '@/src/api';
 import { useQuery } from '@tanstack/react-query';
-import { formatDateId, formatDateIdFull } from '@/src/utils/format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { PaymentRequest } from '@/src/api/types';
 
 const rejectReasons = [
   { code: 'NOMINAL_TIDAK_SESUAI', label: 'Nominal tidak sesuai' },
@@ -31,10 +28,18 @@ export default function PaymentStatusScreen() {
   const refreshUser = useSessionStore((s) => s.refreshUser);
   const [refreshing, setRefreshing] = useState(false);
   const [showSimulator, setShowSimulator] = useState(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const { data: payments, refetch } = useQuery({
     queryKey: ['payments'],
-    queryFn: () => getService().getPayments(),
+    queryFn: ({ signal }) => getService().getPayments(signal),
     refetchInterval: (query) => {
       const data = query.state.data;
       if (data && data.some((p) => p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_PAYMENT')) {
@@ -48,7 +53,9 @@ export default function PaymentStatusScreen() {
     setRefreshing(true);
     await refetch();
     await refreshUser();
-    setRefreshing(false);
+    if (isMountedRef.current) {
+      setRefreshing(false);
+    }
   }, [refetch, refreshUser]);
 
   const activePayment = payments?.find(

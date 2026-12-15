@@ -45,8 +45,27 @@ import { PLAN, AI_DAILY_QUOTA, PAYMENT_EXPIRY_HOURS, MAX_REUPLOADS, PROOF_MAX_BY
 import { getCapitalBandLabel } from '../config/constants';
 import { sendPush } from '../push/mockPushServer';
 
-function delay(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms + Math.random() * 400));
+function createAbortError(): Error {
+  const err = new Error('Request aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms + Math.random() * 400);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function allProducts(): Product[] {
@@ -67,13 +86,13 @@ export class MockTrendPreneurService implements TrendPreneurService {
   }
 
   // ---------- Public ----------
-  async getCategories(): Promise<Category[]> {
-    await delay(200);
+  async getCategories(signal?: AbortSignal): Promise<Category[]> {
+    await delay(200, signal);
     return CATEGORIES;
   }
 
-  async getTrendingProducts(category?: string, limit = 10): Promise<TrendingProduct[]> {
-    await delay(400);
+  async getTrendingProducts(category?: string, limit = 10, signal?: AbortSignal): Promise<TrendingProduct[]> {
+    await delay(400, signal);
     let products = allProducts();
     if (category && category !== 'semua') {
       products = products.filter((p) => p.category === category);
@@ -95,8 +114,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     return trending.slice(0, limit);
   }
 
-  async searchProducts(q: string, category?: string): Promise<Product[]> {
-    await delay(300);
+  async searchProducts(q: string, category?: string, signal?: AbortSignal): Promise<Product[]> {
+    await delay(300, signal);
     const ql = q.toLowerCase();
     let results = allProducts().filter((p) => p.name.toLowerCase().includes(ql));
     if (category && category !== 'semua') {
@@ -105,8 +124,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     return results;
   }
 
-  async suggestProducts(q: string): Promise<Product[]> {
-    await delay(200);
+  async suggestProducts(q: string, signal?: AbortSignal): Promise<Product[]> {
+    await delay(200, signal);
     if (q.length < 2) return [];
     const ql = q.toLowerCase();
     return allProducts()
@@ -114,13 +133,13 @@ export class MockTrendPreneurService implements TrendPreneurService {
       .slice(0, 8);
   }
 
-  async getProduct(slug: string): Promise<Product> {
-    await delay(200);
+  async getProduct(slug: string, signal?: AbortSignal): Promise<Product> {
+    await delay(200, signal);
     return findProduct(slug);
   }
 
-  async getTrend(slug: string, range: TrendRange): Promise<TrendSeries> {
-    await delay(400);
+  async getTrend(slug: string, range: TrendRange, signal?: AbortSignal): Promise<TrendSeries> {
+    await delay(400, signal);
     const product = findProduct(slug);
     const allPoints = generateSeries(slug, product.archetype as any, 120);
     const points = sliceByRange(allPoints, range);
@@ -249,8 +268,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
   }
 
   // ---------- Account ----------
-  async getMe(): Promise<User> {
-    await delay(200);
+  async getMe(signal?: AbortSignal): Promise<User> {
+    await delay(200, signal);
     const rec = getCurrentUser();
     if (!rec) throw new ApiError('UNAUTHENTICATED');
     return toUser(rec);
@@ -289,8 +308,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     setState(() => {});
   }
 
-  async getNotifications(): Promise<AppNotification[]> {
-    await delay(200);
+  async getNotifications(signal?: AbortSignal): Promise<AppNotification[]> {
+    await delay(200, signal);
     const rec = getCurrentUser();
     if (!rec) return [];
     const s = getState();
@@ -340,8 +359,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     setState(() => {});
   }
 
-  async getNotificationPreferences(): Promise<NotificationPreferences> {
-    await delay(100);
+  async getNotificationPreferences(signal?: AbortSignal): Promise<NotificationPreferences> {
+    await delay(100, signal);
     const rec = getCurrentUser();
     if (!rec) throw new ApiError('UNAUTHENTICATED');
     const s = getState();
@@ -428,8 +447,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
   }
 
   // ---------- Subscription ----------
-  async getSubscription(): Promise<Subscription> {
-    await delay(200);
+  async getSubscription(signal?: AbortSignal): Promise<Subscription> {
+    await delay(200, signal);
     const rec = getCurrentUser();
     if (!rec) return { status: 'none', startAt: null, endAt: null, planCode: null };
     const now = new Date();
@@ -442,8 +461,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     return { status: 'none', startAt: null, endAt: null, planCode: null };
   }
 
-  async getAiQuota(): Promise<AnalysisQuota> {
-    await delay(200);
+  async getAiQuota(signal?: AbortSignal): Promise<AnalysisQuota> {
+    await delay(200, signal);
     resetQuotaIfNeeded();
     const s = getState();
     const tomorrow = new Date();
@@ -510,8 +529,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     return payment;
   }
 
-  async getActivePayment(): Promise<PaymentRequest | null> {
-    await delay(200);
+  async getActivePayment(signal?: AbortSignal): Promise<PaymentRequest | null> {
+    await delay(200, signal);
     const rec = getCurrentUser();
     if (!rec) return null;
     const s = getState();
@@ -527,8 +546,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     return active;
   }
 
-  async getPayments(): Promise<PaymentRequest[]> {
-    await delay(200);
+  async getPayments(signal?: AbortSignal): Promise<PaymentRequest[]> {
+    await delay(200, signal);
     const rec = getCurrentUser();
     if (!rec) return [];
     const s = getState();
@@ -538,8 +557,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
       .map(({ userId, ...p }) => p);
   }
 
-  async getPayment(id: string): Promise<PaymentRequest> {
-    await delay(200);
+  async getPayment(id: string, signal?: AbortSignal): Promise<PaymentRequest> {
+    await delay(200, signal);
     const s = getState();
     const p = s.payments.find((p) => p.id === id);
     if (!p) throw new ApiError('NOT_FOUND', 'Pembayaran tidak ditemukan.');
@@ -820,8 +839,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     }, 500);
   }
 
-  async getAnalysis(id: string): Promise<Analysis> {
-    await delay(200);
+  async getAnalysis(id: string, signal?: AbortSignal): Promise<Analysis> {
+    await delay(200, signal);
     const s = getState();
     const a = s.analyses.find((a) => a.id === id);
     if (!a) throw new ApiError('NOT_FOUND', 'Analisis tidak ditemukan.');
@@ -829,8 +848,8 @@ export class MockTrendPreneurService implements TrendPreneurService {
     return rest;
   }
 
-  async getAnalyses(): Promise<Analysis[]> {
-    await delay(200);
+  async getAnalyses(signal?: AbortSignal): Promise<Analysis[]> {
+    await delay(200, signal);
     const rec = getCurrentUser();
     if (!rec) return [];
     const s = getState();

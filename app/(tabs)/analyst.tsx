@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { Sparkles, Lock, Clock, ChevronRight, History, Wallet, FileEdit } from 'lucide-react-native';
 import { colors, typography, spacing, radius, shadows } from '@/src/theme/tokens';
 import { useSessionStore } from '@/src/stores/session';
@@ -21,23 +21,48 @@ export default function AnalystTabScreen() {
   const capitalBudget = useSessionStore((s) => s.capitalBudget);
   const analysisDraft = useUiStore((s) => s.analysisDraft);
 
-  const capitalDisplay = capitalBudget
-    ? `${formatRupiah(capitalBudget)} (${getCapitalBandLabel(user?.capitalBand)})`
-    : getCapitalBandLabel(user?.capitalBand);
+  const capitalDisplay = useMemo(
+    () =>
+      capitalBudget
+        ? `${formatRupiah(capitalBudget)} (${getCapitalBandLabel(user?.capitalBand)})`
+        : getCapitalBandLabel(user?.capitalBand),
+    [capitalBudget, user?.capitalBand],
+  );
 
-  const draftActive = hasNonEmptyDraft(analysisDraft);
+  const draftActive = useMemo(() => hasNonEmptyDraft(analysisDraft), [analysisDraft]);
 
   const { data: quota } = useQuery({
     queryKey: ['ai-quota'],
-    queryFn: () => getService().getAiQuota(),
+    queryFn: ({ signal }) => getService().getAiQuota(signal),
     enabled: !!user?.isPremium,
   });
 
   const { data: analyses } = useQuery({
     queryKey: ['analyses'],
-    queryFn: () => getService().getAnalyses(),
+    queryFn: ({ signal }) => getService().getAnalyses(signal),
     enabled: !!user?.isPremium,
   });
+
+  const recentAnalyses = useMemo(() => (analyses ? analyses.slice(0, 5) : []), [analyses]);
+
+  const handleOpenNewAnalysis = useCallback(() => {
+    router.push('/analysis/new');
+  }, [router]);
+
+  const handleOpenCapital = useCallback(() => {
+    router.push('/profile/capital');
+  }, [router]);
+
+  const handleOpenHistory = useCallback(() => {
+    router.push('/analysis/history');
+  }, [router]);
+
+  const handleOpenAnalysis = useCallback(
+    (id: string) => {
+      router.push(`/analysis/${id}` as Href);
+    },
+    [router],
+  );
 
   if (!user) {
     return (
@@ -95,7 +120,7 @@ export default function AnalystTabScreen() {
               </View>
             </View>
             <Pressable
-              onPress={() => router.push('/profile/capital')}
+              onPress={handleOpenCapital}
               accessibilityLabel="Ubah modal usaha"
               accessibilityRole="button"
             >
@@ -115,7 +140,7 @@ export default function AnalystTabScreen() {
         {draftActive && (
           <Pressable
             style={styles.draftBanner}
-            onPress={() => router.push('/analysis/new')}
+            onPress={handleOpenNewAnalysis}
             accessibilityLabel="Lanjutkan draf analisis"
             accessibilityRole="button"
           >
@@ -135,7 +160,7 @@ export default function AnalystTabScreen() {
 
         <Pressable
           style={styles.newAnalysisCard}
-          onPress={() => router.push('/analysis/new')}
+          onPress={handleOpenNewAnalysis}
           accessibilityLabel="Mulai analisis baru" accessibilityRole="button"
         >
           <View style={styles.newAnalysisLeft}>
@@ -150,7 +175,7 @@ export default function AnalystTabScreen() {
 
         <View style={styles.recentHeader}>
           <Text style={styles.recentTitle}>Analisis Terakhir</Text>
-          <Pressable onPress={() => router.push('/analysis/history')}>
+          <Pressable onPress={handleOpenHistory}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <History size={16} color={colors.primary} strokeWidth={2} />
               <Text style={styles.seeAllText}>Riwayat</Text>
@@ -158,11 +183,11 @@ export default function AnalystTabScreen() {
           </Pressable>
         </View>
 
-        {analyses && analyses.length > 0 ? (
-          analyses.slice(0, 5).map((a) => (
+        {recentAnalyses.length > 0 ? (
+          recentAnalyses.map((a) => (
             <Pressable
               key={a.id}
-              onPress={() => router.push(`/analysis/${a.id}`)}
+              onPress={() => handleOpenAnalysis(a.id)}
               style={styles.analysisItem}
             >
               <View style={{ flex: 1 }}>
