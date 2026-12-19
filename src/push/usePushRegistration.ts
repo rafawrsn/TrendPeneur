@@ -1,6 +1,6 @@
 // [REQUIREMENT: Task 01 - Register Device for Notification]
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Platform, Linking } from 'react-native';
+import { Platform, Linking, AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSessionStore } from '../stores/session';
 import { usePushStore } from '../stores/push';
@@ -115,21 +115,29 @@ export function usePushRegistration() {
   }, []);
 
   /**
-   * Silent re-registration at app start:
-   * If permission was already granted and user is authenticated, silently refresh registration.
+   * Silent permission check & re-registration at app start and when returning from Settings:
+   * Always syncs OS permissionStatus into store; if granted and user is authenticated, refreshes registration.
    */
   useEffect(() => {
-    if (!isSessionInitialized || !user) return;
+    if (!isSessionInitialized) return;
 
     async function checkAndRegisterSilently() {
       const status = await getPermissionStatus();
       setPermissionStatus(status);
-      if (status === Notifications.PermissionStatus.GRANTED) {
+      if (status === Notifications.PermissionStatus.GRANTED && user) {
         await performRegistration();
       }
     }
 
     checkAndRegisterSilently();
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        checkAndRegisterSilently();
+      }
+    });
+
+    return () => sub.remove();
   }, [isSessionInitialized, user, setPermissionStatus, performRegistration]);
 
   /**

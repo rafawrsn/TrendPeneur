@@ -263,6 +263,19 @@ export default function NearbyScreen() {
               TrendPreneur membutuhkan izin lokasi untuk mendeteksi sentra usaha terdekat dan
               rekomendasi produk tren yang relevan di kawasanmu.
             </Text>
+            {locationError ? (
+              <Text
+                style={{
+                  color: colors.danger,
+                  fontSize: typography.sizes.caption,
+                  fontFamily: typography.fontFamilyMedium,
+                  textAlign: 'center',
+                  marginTop: spacing.sm,
+                }}
+              >
+                {locationError}
+              </Text>
+            ) : null}
             <Button
               label={isLocationLoading ? 'Mengakses GPS...' : 'Aktifkan & Ambil Lokasi'}
               onPress={() => setShowPermissionSheet(true)}

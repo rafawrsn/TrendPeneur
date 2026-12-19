@@ -22,21 +22,22 @@ import { usePushRegistration } from '@/src/push/usePushRegistration';
 import { useNotificationResponse } from '@/src/push/useNotificationResponse';
 import { useAppLifecycle } from '@/src/hooks/useAppLifecycle';
 
-// [REQUIREMENT: Task 01 - Register Device for Notification]
 setupNotificationHandler();
 
 function PushNotificationObserver() {
-  // [REQUIREMENT: Task 01 - Register Device for Notification]
   usePushRegistration();
-  // [REQUIREMENT: Task 03 - Handle Notification Response]
   useNotificationResponse();
   return null;
 }
 
+<<<<<<< HEAD
 function AppLifecycleObserver() {
   useAppLifecycle({ syncGlobalStore: true });
   return null;
 }
+=======
+
+>>>>>>> e6e3b58 (adding expo device access)
 
 SplashScreen.preventAutoHideAsync();
 
@@ -110,6 +111,7 @@ export default function RootLayout() {
                 <Stack.Screen name="notifications" options={{ headerShown: false, presentation: 'card' }} />
                 <Stack.Screen name="push-lab" options={{ headerShown: false, presentation: 'card' }} />
                 <Stack.Screen name="help" options={{ headerShown: false, presentation: 'card' }} />
+                <Stack.Screen name="document-picker" options={{ headerShown: false, presentation: 'card' }} />
 
                 <Stack.Screen
                   name="camera"

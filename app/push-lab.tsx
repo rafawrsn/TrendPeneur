@@ -1,5 +1,5 @@
 // [REQUIREMENT: Task 02 - Send Push Notification & Admin Simulator]
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,9 @@ import {
   Pressable,
   TouchableOpacity,
   Alert,
+  Platform,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
@@ -18,6 +20,7 @@ import {
   BrainCircuit,
   Clock,
   Smartphone,
+  BellRing,
 } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { Card } from '@/src/components/ui/Card';
@@ -32,6 +35,11 @@ import { IS_MOCK } from '@/src/config/env';
 import { getService, type PushPayload } from '@/src/api';
 import { MockTrendPreneurService } from '@/src/api/mockService';
 import { sendPush, maskToken } from '@/src/push/mockPushServer';
+import {
+  ensureAndroidChannels,
+  getPermissionStatus,
+  requestPermission,
+} from '@/src/push/notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function PushLabScreen() {
@@ -41,6 +49,7 @@ export default function PushLabScreen() {
   const user = useSessionStore((s) => s.user);
 
   const permissionStatus = usePushStore((s) => s.permissionStatus);
+  const setPermissionStatus = usePushStore((s) => s.setPermissionStatus);
   const token = usePushStore((s) => s.token);
   const tokenType = usePushStore((s) => s.tokenType);
   const registered = usePushStore((s) => s.registered);
@@ -50,6 +59,11 @@ export default function PushLabScreen() {
   const [selectedDelay, setSelectedDelay] = useState<number>(1); // 1 = Sekarang, 5, 15
   const [isSendingTrend, setIsSendingTrend] = useState(false);
   const [isSendingAnalysis, setIsSendingAnalysis] = useState(false);
+  const [schedulingDelay, setSchedulingDelay] = useState<number | null>(null);
+
+  useEffect(() => {
+    getPermissionStatus().then(setPermissionStatus);
+  }, [setPermissionStatus]);
 
   // If not in mock mode, render EmptyState
   if (!IS_MOCK) {
@@ -211,6 +225,68 @@ export default function PushLabScreen() {
     }
   };
 
+  const handleScheduleQuickNotification = async (delaySeconds: 0 | 5 | 10) => {
+    if (Platform.OS === 'web') {
+      toast.show('Notifikasi terjadwal hanya berjalan di perangkat mobile (Expo Go).', 'info');
+      return;
+    }
+
+    setSchedulingDelay(delaySeconds);
+    try {
+      let status = await getPermissionStatus();
+      if (status !== Notifications.PermissionStatus.GRANTED) {
+        status = await requestPermission();
+      }
+      setPermissionStatus(status);
+      if (status !== Notifications.PermissionStatus.GRANTED) {
+        toast.show('Izin notifikasi ditolak. Aktifkan di pengaturan perangkat.', 'error');
+        return;
+      }
+
+      await ensureAndroidChannels();
+
+      const label =
+        delaySeconds === 0
+          ? 'Instan'
+          : `Terjadwal ${delaySeconds} Detik`;
+
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: `Uji Notifikasi (${label})`,
+          body:
+            delaySeconds === 0
+              ? 'Notifikasi instan berhasil muncul dari expo-notifications!'
+              : `Notifikasi ini muncul setelah jeda ${delaySeconds} detik (aman saat aplikasi ditutup atau layar mati).`,
+          data: {
+            type: 'trend_alert',
+            screen: 'notifications',
+          },
+          sound: 'default',
+        },
+        trigger:
+          delaySeconds === 0
+            ? null
+            : {
+                type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+                seconds: delaySeconds,
+                channelId: 'trend_alerts',
+              },
+      });
+
+      toast.show(
+        delaySeconds === 0
+          ? 'Notifikasi instan dipicu!'
+          : `Notifikasi dijadwalkan muncul dalam ${delaySeconds} detik. Silakan tutup aplikasi atau matikan layar.`,
+        'success'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjadwalkan notifikasi.';
+      toast.show(msg, 'error');
+    } finally {
+      setSchedulingDelay(null);
+    }
+  };
+
   const formatEventTime = (isoString: string) => {
     try {
       const date = new Date(isoString);
@@ -358,6 +434,48 @@ export default function PushLabScreen() {
               loading={isSendingAnalysis}
               onPress={handleSendAnalysisAlert}
               icon={<Send size={16} color={colors.primary} />}
+              fullWidth
+            />
+          </View>
+        </Card>
+
+        {/* 3B. UJI NOTIFIKASI CEPAT (INSTAN / 5 DETIK / 10 DETIK) */}
+        <Text style={styles.sectionTitle}>Uji Notifikasi Cepat (Close App / Layar Mati)</Text>
+        <Card style={styles.actionsCard}>
+          <View style={styles.actionItem}>
+            <View style={styles.actionHeader}>
+              <BellRing size={20} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.actionTitle}>Test Jadwal Notifikasi Lokal</Text>
+                <Text style={styles.actionSubtitle}>
+                  Menggunakan native OS scheduler sehingga tetap muncul walau aplikasi ditutup atau layar HP dimatikan.
+                </Text>
+              </View>
+            </View>
+            <Button
+              label="1. Notifikasi Instan (Langsung)"
+              loading={schedulingDelay === 0}
+              disabled={schedulingDelay !== null}
+              onPress={() => handleScheduleQuickNotification(0)}
+              icon={<BellRing size={16} color={colors.surface} />}
+              fullWidth
+            />
+            <Button
+              label="2. Notifikasi 5 Detik"
+              variant="secondary"
+              loading={schedulingDelay === 5}
+              disabled={schedulingDelay !== null}
+              onPress={() => handleScheduleQuickNotification(5)}
+              icon={<Clock size={16} color={colors.primary} />}
+              fullWidth
+            />
+            <Button
+              label="3. Notifikasi 10 Detik"
+              variant="secondary"
+              loading={schedulingDelay === 10}
+              disabled={schedulingDelay !== null}
+              onPress={() => handleScheduleQuickNotification(10)}
+              icon={<Clock size={16} color={colors.primary} />}
               fullWidth
             />
           </View>
