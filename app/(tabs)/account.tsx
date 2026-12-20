@@ -13,13 +13,10 @@ import {
   ChevronRight,
   User as UserIcon,
   Camera,
-<<<<<<< HEAD
   Edit3,
   Activity,
   RotateCcw,
-=======
   FolderOpen,
->>>>>>> e6e3b58 (adding expo device access)
 } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { useSessionStore } from '@/src/stores/session';

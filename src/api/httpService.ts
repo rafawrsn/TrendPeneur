@@ -14,8 +14,8 @@ import type {
   TrendingProduct,
   User,
 } from './types';
-import { ApiError } from './errors';
-import { API_URL } from '../config/env';
+import { ApiError, mapErrorCode } from './errors';
+import { API_URL, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from '../config/env';
 
 // HTTP service that calls the real backend.
 // Token management is handled via the session store.
@@ -25,6 +25,72 @@ let refreshToken: string | null = null;
 export function setTokens(access: string | null, refresh: string | null) {
   accessToken = access;
   refreshToken = refresh;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  if (!API_URL) {
+    throw new ApiError(
+      'NETWORK_ERROR',
+      'Konfigurasi server API produksi belum diatur.',
+    );
+  }
+
+  const controller = new AbortController();
+  let didTimeout = false;
+  const timeoutId = setTimeout(() => {
+    didTimeout = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      clearTimeout(timeoutId);
+      const abortErr = new Error('Request aborted');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    options.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err: unknown) {
+    if (didTimeout) {
+      throw new ApiError('TIMEOUT');
+    }
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError('NETWORK_ERROR');
+  } finally {
+    clearTimeout(timeoutId);
+    options.signal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function parseApiResponse<T>(res: Response): Promise<T> {
+  let json: any;
+  try {
+    json = await res.json();
+  } catch {
+    throw new ApiError('INVALID_RESPONSE', undefined, undefined, res.status);
+  }
+
+  if (!json || typeof json !== 'object') {
+    throw new ApiError('INVALID_RESPONSE', undefined, undefined, res.status);
+  }
+
+  if (!res.ok || json.success === false) {
+    const code = mapErrorCode(String(json.error?.code ?? 'INTERNAL_ERROR'));
+    throw new ApiError(code, json.error?.message, json.error?.details, res.status);
+  }
+
+  return json.data as T;
 }
 
 async function request<T>(
@@ -46,31 +112,44 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
 
-  let res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let res = await fetchWithTimeout(
+    `${API_URL}${path}`,
+    { ...options, headers },
+    REQUEST_TIMEOUT_MS,
+  );
 
   // 401 → try refresh once
   if (res.status === 401 && isAuth && refreshToken && !options.signal?.aborted) {
-    const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-      signal: options.signal,
-    });
-    if (refreshRes.ok) {
-      const refreshData = await refreshRes.json();
-      accessToken = refreshData.data.access_token;
-      refreshToken = refreshData.data.refresh_token;
-      headers['Authorization'] = `Bearer ${accessToken}`;
-      res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    try {
+      const refreshRes = await fetchWithTimeout(
+        `${API_URL}/auth/refresh`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+          signal: options.signal,
+        },
+        REQUEST_TIMEOUT_MS,
+      );
+      if (refreshRes.ok) {
+        const refreshData = await refreshRes.json();
+        if (refreshData?.data?.access_token && refreshData?.data?.refresh_token) {
+          accessToken = refreshData.data.access_token;
+          refreshToken = refreshData.data.refresh_token;
+          headers['Authorization'] = `Bearer ${accessToken}`;
+          res = await fetchWithTimeout(
+            `${API_URL}${path}`,
+            { ...options, headers },
+            REQUEST_TIMEOUT_MS,
+          );
+        }
+      }
+    } catch {
+      // Preserve original 401 response if refresh fails
     }
   }
 
-  const json = await res.json();
-  if (!json.success) {
-    const code = json.error?.code ?? 'INTERNAL_ERROR';
-    throw new ApiError(code, json.error?.message, json.error?.details, res.status);
-  }
-  return json.data as T;
+  return parseApiResponse<T>(res);
 }
 
 export class HttpTrendPreneurService implements TrendPreneurService {
@@ -265,16 +344,16 @@ export class HttpTrendPreneurService implements TrendPreneurService {
     const headers: Record<string, string> = {};
     if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
 
-    const res = await fetch(`${API_URL}/payments/${input.paymentId}/proof`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    });
-    const json = await res.json();
-    if (!json.success) {
-      throw new ApiError(json.error?.code ?? 'INTERNAL_ERROR', json.error?.message, json.error?.details, res.status);
-    }
-    return json.data;
+    const res = await fetchWithTimeout(
+      `${API_URL}/payments/${input.paymentId}/proof`,
+      {
+        method: 'POST',
+        headers,
+        body: formData,
+      },
+      UPLOAD_TIMEOUT_MS,
+    );
+    return parseApiResponse<PaymentRequest>(res);
   }
 
   async cancelPayment(id: string): Promise<void> {

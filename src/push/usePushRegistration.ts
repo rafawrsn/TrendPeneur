@@ -62,7 +62,9 @@ export function usePushRegistration() {
       setRegistered(true);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      console.warn('[Push] Device registration failed:', errMsg);
+      if (__DEV__) {
+        console.warn('[Push] Device registration failed:', errMsg);
+      }
       setLastError(errMsg);
       setRegistered(false);
     } finally {

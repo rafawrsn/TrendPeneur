@@ -95,7 +95,9 @@ export function useLocationTracking() {
           sub.remove();
         }
       } catch (err) {
-        console.warn('Failed to start location subscription:', err);
+        if (__DEV__) {
+          console.warn('Failed to start location subscription:', err);
+        }
       }
     }
 

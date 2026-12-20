@@ -48,7 +48,9 @@ export async function ensureAndroidChannels(): Promise<void> {
       sound: 'default',
     });
   } catch (err) {
-    console.warn('[Push] Error configuring Android notification channels:', err);
+    if (__DEV__) {
+      console.warn('[Push] Error configuring Android notification channels:', err);
+    }
   }
 }
 
@@ -63,7 +65,9 @@ export async function getPermissionStatus(): Promise<Notifications.PermissionSta
     const settings = await Notifications.getPermissionsAsync();
     return settings.status;
   } catch (err) {
-    console.warn('[Push] Failed to check permissions:', err);
+    if (__DEV__) {
+      console.warn('[Push] Failed to check permissions:', err);
+    }
     return Notifications.PermissionStatus.UNDETERMINED;
   }
 }
@@ -85,7 +89,9 @@ export async function requestPermission(): Promise<Notifications.PermissionStatu
     });
     return settings.status;
   } catch (err) {
-    console.warn('[Push] Failed to request permissions:', err);
+    if (__DEV__) {
+      console.warn('[Push] Failed to request permissions:', err);
+    }
     return Notifications.PermissionStatus.DENIED;
   }
 }

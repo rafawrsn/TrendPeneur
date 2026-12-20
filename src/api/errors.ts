@@ -18,6 +18,9 @@ export const ERROR_CODES = {
   ACCOUNT_LOCKED: 'Akun dikunci sementara 15 menit karena terlalu banyak percobaan gagal.',
   RATE_LIMITED: 'Terlalu banyak permintaan. Coba lagi nanti.',
   QUOTA_EXCEEDED: 'Kuota analisis hari ini sudah habis. Kuota direset besok.',
+  NETWORK_ERROR: 'Tidak dapat terhubung ke server. Periksa koneksi internet kamu lalu coba lagi.',
+  TIMEOUT: 'Permintaan memakan waktu terlalu lama. Silakan coba lagi.',
+  INVALID_RESPONSE: 'Respons server tidak valid. Silakan coba lagi nanti.',
   INTERNAL_ERROR: 'Terjadi kesalahan. Coba lagi nanti.',
 } as const;
 

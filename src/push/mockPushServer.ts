@@ -97,14 +97,18 @@ export async function sendPush({
       }
 
       // If Expo API returned an error, log masked info and fall back to local schedule
-      console.warn(
-        `[PushServer] Expo Push API returned status ${response.status}. Falling back to local schedule.`
-      );
+      if (__DEV__) {
+        console.warn(
+          `[PushServer] Expo Push API returned status ${response.status}. Falling back to local schedule.`
+        );
+      }
     } catch (err) {
-      console.warn(
-        '[PushServer] Expo Push API request failed. Falling back to local schedule:',
-        err instanceof Error ? err.message : String(err)
-      );
+      if (__DEV__) {
+        console.warn(
+          '[PushServer] Expo Push API request failed. Falling back to local schedule:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
     }
   }
 
@@ -135,7 +139,9 @@ export async function sendPush({
     return { mode: 'local-simulated', ok: true };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error('[PushServer] Failed to schedule local simulated notification:', errMsg);
+    if (__DEV__) {
+      console.error('[PushServer] Failed to schedule local simulated notification:', errMsg);
+    }
     return {
       mode: 'local-simulated',
       ok: false,

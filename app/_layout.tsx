@@ -30,14 +30,10 @@ function PushNotificationObserver() {
   return null;
 }
 
-<<<<<<< HEAD
 function AppLifecycleObserver() {
   useAppLifecycle({ syncGlobalStore: true });
   return null;
 }
-=======
-
->>>>>>> e6e3b58 (adding expo device access)
 
 SplashScreen.preventAutoHideAsync();
 
