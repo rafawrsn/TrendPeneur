@@ -8,8 +8,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ArrowLeft, Check } from 'lucide-react-native';
+import { useRouter, type Href } from 'expo-router';
+import { ArrowLeft, Check, FolderOpen, ChevronRight } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/Input';
@@ -174,6 +174,22 @@ export default function CapitalScreen() {
 
           <View style={{ height: spacing.xl }} />
           <Button label="Simpan" onPress={handleSave} loading={loading} fullWidth />
+
+          <Pressable
+            style={styles.docsShortcut}
+            onPress={() => router.push('/business-documents' as Href)}
+            accessibilityLabel="Kelola Dokumen Bisnis"
+            accessibilityRole="button"
+          >
+            <FolderOpen size={20} color={colors.primary} strokeWidth={2} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.docsShortcutTitle}>Dokumen Bisnis</Text>
+              <Text style={styles.docsShortcutDesc}>
+                Simpan & buka proposal, rencana usaha, atau file pendukung
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSubtle} strokeWidth={2} />
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -256,5 +272,28 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
     marginBottom: spacing.sm,
+  },
+  docsShortcut: {
+    marginTop: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    minHeight: 56,
+  },
+  docsShortcutTitle: {
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.text,
+  },
+  docsShortcutDesc: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamily,
+    color: colors.textMuted,
+    marginTop: 2,
   },
 });

@@ -41,22 +41,28 @@ export function useLocationTracking() {
         return;
       }
 
-      // Check permission
-      const { status } = await Location.getForegroundPermissionsAsync();
-      if (status !== Location.PermissionStatus.GRANTED) {
-        return;
-      }
-
-      const profile = TRACKING_PROFILES[selectedProfileKey];
-      const accuracy = mapProfileToExpoAccuracy(selectedProfileKey);
-
-      // Clean up previous subscription if profile changed
-      if (subscriptionRef.current) {
-        subscriptionRef.current.remove();
-        subscriptionRef.current = null;
-      }
-
       try {
+        // Check permission
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== Location.PermissionStatus.GRANTED || isCancelled) {
+          return;
+        }
+
+        // Check if device location services (GPS) are enabled
+        const hasServices = await Location.hasServicesEnabledAsync();
+        if (!hasServices || isCancelled) {
+          return;
+        }
+
+        const profile = TRACKING_PROFILES[selectedProfileKey];
+        const accuracy = mapProfileToExpoAccuracy(selectedProfileKey);
+
+        // Clean up previous subscription if profile changed
+        if (subscriptionRef.current) {
+          subscriptionRef.current.remove();
+          subscriptionRef.current = null;
+        }
+
         const sub = await Location.watchPositionAsync(
           {
             accuracy,

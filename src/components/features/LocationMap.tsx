@@ -1,11 +1,15 @@
 // [REQUIREMENT: Task 02 - Native Map Component (react-native-maps)]
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import MapView, { Marker, Circle } from 'react-native-maps';
-import { Crosshair, MapPin } from 'lucide-react-native';
+import { Crosshair } from 'lucide-react-native';
 import type { LocationMapProps } from './LocationMap.types';
 import { DEFAULT_MAP_CENTER } from '../../mock/zones';
 import { colors, radius, shadows, spacing, typography } from '../../theme/tokens';
+
+function isValidCoord(lat: number, lng: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
 
 export function LocationMap({
   userLocation,
@@ -18,16 +22,21 @@ export function LocationMap({
   style,
 }: LocationMapProps) {
   const mapRef = useRef<MapView | null>(null);
+  const [isMapReady, setIsMapReady] = useState(false);
+
+  const hasValidUserLocation =
+    userLocation != null && isValidCoord(userLocation.lat, userLocation.lng);
 
   const initialRegion = {
-    latitude: userLocation ? userLocation.lat : DEFAULT_MAP_CENTER.latitude,
-    longitude: userLocation ? userLocation.lng : DEFAULT_MAP_CENTER.longitude,
+    latitude: hasValidUserLocation ? userLocation.lat : DEFAULT_MAP_CENTER.latitude,
+    longitude: hasValidUserLocation ? userLocation.lng : DEFAULT_MAP_CENTER.longitude,
     latitudeDelta: 0.03,
     longitudeDelta: 0.03,
   };
 
   useEffect(() => {
-    if (userLocation && mapRef.current) {
+    if (!isMapReady || !hasValidUserLocation || !mapRef.current) return;
+    try {
       mapRef.current.animateToRegion(
         {
           latitude: userLocation.lat,
@@ -37,24 +46,30 @@ export function LocationMap({
         },
         600
       );
+    } catch {
+      // Ignore animation errors if native map view is detaching
     }
-  }, [userLocation?.lat, userLocation?.lng]);
+  }, [isMapReady, hasValidUserLocation, userLocation?.lat, userLocation?.lng]);
 
   const handleRecenter = () => {
-    if (!mapRef.current) return;
-    const target = userLocation
+    if (!isMapReady || !mapRef.current) return;
+    const target = hasValidUserLocation
       ? { latitude: userLocation.lat, longitude: userLocation.lng }
       : DEFAULT_MAP_CENTER;
 
-    mapRef.current.animateToRegion(
-      {
-        latitude: target.latitude,
-        longitude: target.longitude,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      },
-      600
-    );
+    try {
+      mapRef.current.animateToRegion(
+        {
+          latitude: target.latitude,
+          longitude: target.longitude,
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
+        },
+        600
+      );
+    } catch {
+      // Ignore animation errors if map view is unavailable
+    }
   };
 
   return (
@@ -65,14 +80,19 @@ export function LocationMap({
         initialRegion={initialRegion}
         showsUserLocation={false}
         showsMyLocationButton={false}
+        onMapReady={() => setIsMapReady(true)}
         onPress={(e) => {
-          if (onMapPress) {
+          if (onMapPress && e?.nativeEvent?.coordinate) {
             onMapPress(e.nativeEvent.coordinate);
           }
         }}
       >
         {/* Render Zone Circles and Markers */}
         {zones.map((zone) => {
+          if (!isValidCoord(zone.center.latitude, zone.center.longitude)) {
+            return null;
+          }
+
           const isInside = insideZoneIds.includes(zone.id);
           const isSelected = selectedZoneId === zone.id;
 
@@ -89,18 +109,20 @@ export function LocationMap({
 
           return (
             <React.Fragment key={zone.id}>
-              <Circle
-                center={zone.center}
-                radius={zone.radiusMeters}
-                strokeColor={strokeColor}
-                fillColor={fillColor}
-                strokeWidth={isInside || isSelected ? 3 : 2}
-                lineDashPattern={zone.approximate ? [6, 6] : undefined}
-              />
+              {zone.radiusMeters > 0 && (
+                <Circle
+                  center={zone.center}
+                  radius={zone.radiusMeters}
+                  strokeColor={strokeColor}
+                  fillColor={fillColor}
+                  strokeWidth={isInside || isSelected ? 3 : 2}
+                />
+              )}
               <Marker
                 coordinate={zone.center}
                 title={zone.name}
                 description={`Radius ${zone.radiusMeters} m • ${zone.rationale}`}
+                tracksViewChanges={false}
                 onPress={() => onZonePress?.(zone)}
               >
                 <View
@@ -110,9 +132,11 @@ export function LocationMap({
                     isSelected && styles.zoneMarkerSelected,
                   ]}
                 >
-                  <MapPin
-                    size={16}
-                    color={isInside ? colors.accent : colors.surface}
+                  <View
+                    style={[
+                      styles.zoneMarkerDot,
+                      isInside && styles.zoneMarkerDotInside,
+                    ]}
                   />
                   <Text
                     style={[
@@ -130,9 +154,11 @@ export function LocationMap({
         })}
 
         {/* User Location Accuracy Circle and Marker */}
-        {userLocation && (
+        {hasValidUserLocation && (
           <>
-            {userLocation.accuracy && userLocation.accuracy > 0 && (
+            {userLocation.accuracy != null &&
+              Number.isFinite(userLocation.accuracy) &&
+              userLocation.accuracy > 0 && (
               <Circle
                 center={{
                   latitude: userLocation.lat,
@@ -155,6 +181,7 @@ export function LocationMap({
                   : 'Lokasi Anda (GPS)'
               }
               description={`Akurasi: ±${userLocation.accuracy ?? '?'} m`}
+              tracksViewChanges={false}
             >
               <View style={styles.userMarkerContainer}>
                 <View
@@ -247,6 +274,15 @@ const styles = StyleSheet.create({
   },
   zoneMarkerTextInside: {
     color: colors.accent,
+  },
+  zoneMarkerDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.surface,
+  },
+  zoneMarkerDotInside: {
+    backgroundColor: colors.accent,
   },
   userMarkerContainer: {
     width: 24,

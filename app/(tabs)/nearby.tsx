@@ -48,6 +48,7 @@ import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Chip } from '@/src/components/ui/Chip';
 import { Sheet } from '@/src/components/ui/Sheet';
+import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { ErrorState } from '@/src/components/ui/ErrorState';
 import { SectionHeader } from '@/src/components/ui/SectionHeader';
 import { Stat } from '@/src/components/ui/Stat';
@@ -61,6 +62,7 @@ export default function NearbyScreen() {
   const {
     isLoading: isLocationLoading,
     error: locationError,
+    canAskAgain,
     requestPermissionAndGetLocation,
     getCurrentPosition,
   } = useCurrentLocation();
@@ -100,21 +102,39 @@ export default function NearbyScreen() {
   const [showAccuracyInfo, setShowAccuracyInfo] = useState(false);
 
   // Fetch trending products from API
-  const { data: trendingProducts = [] } = useQuery({
+  const {
+    data: trendingProducts = [],
+    isError: isProductsError,
+    refetch: refetchProducts,
+  } = useQuery({
     queryKey: ['trending-products-lbs'],
-    queryFn: () => getService().getTrendingProducts(undefined, 20),
+    queryFn: ({ signal }) => getService().getTrendingProducts(undefined, 20, signal),
     staleTime: 5 * 60 * 1000,
   });
 
   // Check initial permission status on mount
   useEffect(() => {
-    Location.getForegroundPermissionsAsync().then(({ status }) => {
-      setPermissionStatus(status);
-      if (status === Location.PermissionStatus.GRANTED && !currentFix) {
-        getCurrentPosition();
+    let isMounted = true;
+
+    async function checkInitialPermission() {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (!isMounted) return;
+        setPermissionStatus(status);
+        if (status === Location.PermissionStatus.GRANTED && !useLocationStore.getState().currentFix) {
+          await getCurrentPosition();
+        }
+      } catch {
+        // Ignore permission check failure on unsupported environments; user can trigger manually
       }
-    });
-  }, [setPermissionStatus, getCurrentPosition, currentFix]);
+    }
+
+    checkInitialPermission();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [setPermissionStatus, getCurrentPosition]);
 
   // Handle explicit permission request
   const handleRequestPermission = async () => {
@@ -242,7 +262,11 @@ export default function NearbyScreen() {
                   ? 'Izin akses lokasi di browser diblokir. Silakan klik ikon gembok pada bilah alamat browser untuk mengaktifkan izin lokasi.'
                   : 'Izin akses lokasi tidak diberikan. Aktifkan izin lokasi di pengaturan perangkat untuk menikmati fitur Peluang Usaha Sekitar.'
               }
-              onRetry={handleOpenSettings}
+              onRetry={
+                canAskAgain && Platform.OS !== 'web'
+                  ? handleRequestPermission
+                  : getCurrentPosition
+              }
             />
             <View style={{ marginTop: spacing.md }}>
               <Button
@@ -264,27 +288,35 @@ export default function NearbyScreen() {
               rekomendasi produk tren yang relevan di kawasanmu.
             </Text>
             {locationError ? (
-              <Text
-                style={{
-                  color: colors.danger,
-                  fontSize: typography.sizes.caption,
-                  fontFamily: typography.fontFamilyMedium,
-                  textAlign: 'center',
-                  marginTop: spacing.sm,
+              <View style={{ width: '100%', marginTop: spacing.md }}>
+                <ErrorState
+                  message={locationError}
+                  onRetry={() => {
+                    if (permissionStatus === Location.PermissionStatus.GRANTED) {
+                      getCurrentPosition();
+                    } else {
+                      setShowPermissionSheet(true);
+                    }
+                  }}
+                />
+              </View>
+            ) : (
+              <Button
+                label={isLocationLoading ? 'Mengakses GPS...' : 'Aktifkan & Ambil Lokasi'}
+                onPress={() => {
+                  if (permissionStatus === Location.PermissionStatus.GRANTED) {
+                    getCurrentPosition();
+                  } else {
+                    setShowPermissionSheet(true);
+                  }
                 }}
-              >
-                {locationError}
-              </Text>
-            ) : null}
-            <Button
-              label={isLocationLoading ? 'Mengakses GPS...' : 'Aktifkan & Ambil Lokasi'}
-              onPress={() => setShowPermissionSheet(true)}
-              loading={isLocationLoading}
-              variant="primary"
-              fullWidth
-              icon={<Crosshair size={18} color="#FFFFFF" />}
-              style={{ marginTop: spacing.md }}
-            />
+                loading={isLocationLoading}
+                variant="primary"
+                fullWidth
+                icon={<Crosshair size={18} color="#FFFFFF" />}
+                style={{ marginTop: spacing.md }}
+              />
+            )}
           </Card>
         ) : (
           <Card style={styles.locationCard}>
@@ -310,6 +342,13 @@ export default function NearbyScreen() {
                 }
               />
             </View>
+
+            {locationError ? (
+              <ErrorState
+                message={locationError}
+                onRetry={() => getCurrentPosition()}
+              />
+            ) : null}
 
             {/* [REQUIREMENT: Task 03A - Reverse Geocoding Address] */}
             <View style={styles.addressContainer}>
@@ -406,17 +445,28 @@ export default function NearbyScreen() {
             Sentuh peta atau zona untuk melihat peluang usaha di kawasan tersebut
           </Text>
 
-          <LocationMap
-            userLocation={currentFix}
-            zones={ZONES}
-            selectedZoneId={selectedZoneId}
-            insideZoneIds={insideZoneIds}
-            onZonePress={(zone) => {
-              setSelectedZoneId(zone.id);
-            }}
-            onMapPress={handleMapPress}
-            height={340}
-          />
+          <ErrorBoundary
+            fallback={
+              <Card>
+                <ErrorState
+                  message="Peta tidak dapat dimuat pada perangkat ini. Kamu tetap dapat menggunakan Simulasi Lokasi di bawah."
+                  onRetry={() => getCurrentPosition()}
+                />
+              </Card>
+            }
+          >
+            <LocationMap
+              userLocation={currentFix}
+              zones={ZONES}
+              selectedZoneId={selectedZoneId}
+              insideZoneIds={insideZoneIds}
+              onZonePress={(zone) => {
+                setSelectedZoneId(zone.id);
+              }}
+              onMapPress={handleMapPress}
+              height={340}
+            />
+          </ErrorBoundary>
         </View>
 
         {/* --------------------------------------------------------- */}
@@ -455,7 +505,12 @@ export default function NearbyScreen() {
                 <Text style={styles.zoneProductsHeader}>
                   Produk Tren yang Sangat Cocok di Zona Ini:
                 </Text>
-                {zoneTrendingProducts.length > 0 ? (
+                {isProductsError ? (
+                  <ErrorState
+                    message="Gagal memuat data peluang produk di sekitar zona ini. Periksa koneksi internetmu."
+                    onRetry={() => refetchProducts()}
+                  />
+                ) : zoneTrendingProducts.length > 0 ? (
                   zoneTrendingProducts.map((item) => (
                     <ProductCard
                       key={item.product.slug}
