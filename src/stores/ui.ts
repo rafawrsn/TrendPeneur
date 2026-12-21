@@ -7,6 +7,7 @@ import {
   asyncStorageMultiRemove,
 } from '../utils/storage';
 import { ALL_CATEGORY_SLUG } from '../mock/categories';
+import { deletePhotoFile, photoFileExists } from '../utils/photoStorage';
 
 export const UI_STORAGE_KEY = 'trendpreneur_ui';
 export const ANALYSIS_DRAFT_STORAGE_KEY = 'trendpreneur_analysis_draft';
@@ -18,6 +19,7 @@ export interface AnalysisDraft {
   selectedProductSlug: string | null;
   targetBudget: string;
   notes: string;
+  photoUri: string | null;
   updatedAt: string | null;
 }
 
@@ -34,6 +36,7 @@ export const EMPTY_ANALYSIS_DRAFT: AnalysisDraft = {
   selectedProductSlug: null,
   targetBudget: '',
   notes: '',
+  photoUri: null,
   updatedAt: null,
 };
 
@@ -42,8 +45,31 @@ export function hasNonEmptyDraft(draft: AnalysisDraft): boolean {
     draft.productKeyword.trim() ||
       draft.selectedProductSlug ||
       draft.targetBudget.trim() ||
-      draft.notes.trim()
+      draft.notes.trim() ||
+      draft.photoUri
   );
+}
+
+function sanitizeLoadedDraft(savedDraft: Partial<AnalysisDraft> | null): {
+  draft: AnalysisDraft;
+  hadMissingPhoto: boolean;
+} {
+  if (!savedDraft) {
+    return { draft: { ...EMPTY_ANALYSIS_DRAFT }, hadMissingPhoto: false };
+  }
+  const merged: AnalysisDraft = {
+    productKeyword: savedDraft.productKeyword ?? '',
+    selectedProductSlug: savedDraft.selectedProductSlug ?? null,
+    targetBudget: savedDraft.targetBudget ?? '',
+    notes: savedDraft.notes ?? '',
+    photoUri: savedDraft.photoUri ?? null,
+    updatedAt: savedDraft.updatedAt ?? null,
+  };
+  if (merged.photoUri && !photoFileExists(merged.photoUri)) {
+    merged.photoUri = null;
+    return { draft: merged, hadMissingPhoto: true };
+  }
+  return { draft: merged, hadMissingPhoto: false };
 }
 
 interface UIState {
@@ -72,6 +98,7 @@ interface UIState {
   setShowLifecycleIndicator: (visible: boolean) => void;
 
   updateAnalysisDraft: (patch: Partial<AnalysisDraft>) => void;
+  removeDraftPhoto: () => void;
   clearAnalysisDraft: () => Promise<void>;
   persistAnalysisDraft: () => Promise<void>;
   hydrateDraftFromStorage: () => Promise<void>;
@@ -162,10 +189,17 @@ export const useUiStore = create<UIState>((set, get) => ({
 
   updateAnalysisDraft: (patch) => {
     const prev = get().analysisDraft;
+    if (patch.photoUri !== undefined && prev.photoUri && patch.photoUri !== prev.photoUri) {
+      deletePhotoFile(prev.photoUri);
+    }
     const updatedAt = new Date().toISOString();
     const nextDraft: AnalysisDraft = {
-      ...prev,
-      ...patch,
+      productKeyword: patch.productKeyword !== undefined ? patch.productKeyword : prev.productKeyword,
+      selectedProductSlug:
+        patch.selectedProductSlug !== undefined ? patch.selectedProductSlug : prev.selectedProductSlug,
+      targetBudget: patch.targetBudget !== undefined ? patch.targetBudget : prev.targetBudget,
+      notes: patch.notes !== undefined ? patch.notes : prev.notes,
+      photoUri: patch.photoUri !== undefined ? patch.photoUri : prev.photoUri,
       updatedAt,
     };
     set({
@@ -176,13 +210,19 @@ export const useUiStore = create<UIState>((set, get) => ({
     asyncStorageSetJSON<AnalysisDraft>(ANALYSIS_DRAFT_STORAGE_KEY, nextDraft).catch(() => {});
   },
 
+  removeDraftPhoto: () => {
+    get().updateAnalysisDraft({ photoUri: null });
+  },
+
   clearAnalysisDraft: async () => {
+    const prevPhotoUri = get().analysisDraft.photoUri;
     set({
       analysisDraft: { ...EMPTY_ANALYSIS_DRAFT },
       autoSaveStatus: 'idle',
       lastAutoSavedAt: null,
     });
     await asyncStorageDelete(ANALYSIS_DRAFT_STORAGE_KEY);
+    deletePhotoFile(prevPhotoUri);
   },
 
   persistAnalysisDraft: async () => {
@@ -190,7 +230,11 @@ export const useUiStore = create<UIState>((set, get) => ({
     set({ autoSaveStatus: 'saving' });
     const now = new Date().toISOString();
     const payload: AnalysisDraft = {
-      ...draft,
+      productKeyword: draft.productKeyword,
+      selectedProductSlug: draft.selectedProductSlug,
+      targetBudget: draft.targetBudget,
+      notes: draft.notes,
+      photoUri: draft.photoUri ?? null,
       updatedAt: draft.updatedAt ?? now,
     };
     await asyncStorageSetJSON<AnalysisDraft>(ANALYSIS_DRAFT_STORAGE_KEY, payload);
@@ -202,15 +246,16 @@ export const useUiStore = create<UIState>((set, get) => ({
   },
 
   hydrateDraftFromStorage: async () => {
-    const savedDraft = await asyncStorageGetJSON<AnalysisDraft>(ANALYSIS_DRAFT_STORAGE_KEY);
+    const savedDraft = await asyncStorageGetJSON<Partial<AnalysisDraft>>(ANALYSIS_DRAFT_STORAGE_KEY);
     if (savedDraft) {
+      const { draft, hadMissingPhoto } = sanitizeLoadedDraft(savedDraft);
       set({
-        analysisDraft: {
-          ...EMPTY_ANALYSIS_DRAFT,
-          ...savedDraft,
-        },
-        lastAutoSavedAt: savedDraft.updatedAt ?? get().lastAutoSavedAt,
+        analysisDraft: draft,
+        lastAutoSavedAt: draft.updatedAt ?? get().lastAutoSavedAt,
       });
+      if (hadMissingPhoto) {
+        asyncStorageSetJSON<AnalysisDraft>(ANALYSIS_DRAFT_STORAGE_KEY, draft).catch(() => {});
+      }
     }
   },
 
@@ -243,6 +288,11 @@ export const useUiStore = create<UIState>((set, get) => ({
       asyncStorageGetJSON<Partial<AnalysisDraft>>(ANALYSIS_DRAFT_STORAGE_KEY),
     ]);
 
+    const { draft, hadMissingPhoto } = sanitizeLoadedDraft(savedDraft);
+    if (hadMissingPhoto) {
+      asyncStorageSetJSON<AnalysisDraft>(ANALYSIS_DRAFT_STORAGE_KEY, draft).catch(() => {});
+    }
+
     set({
       recentSearches: savedUi?.recentSearches ?? [],
       hasSeenIntro: savedUi?.hasSeenIntro ?? false,
@@ -250,17 +300,17 @@ export const useUiStore = create<UIState>((set, get) => ({
       lastSelectedCategory: savedUi?.lastSelectedCategory ?? ALL_CATEGORY_SLUG,
       themePreference: savedUi?.themePreference ?? 'light',
       showLifecycleIndicator: savedUi?.showLifecycleIndicator ?? true,
-      analysisDraft: savedDraft
-        ? { ...EMPTY_ANALYSIS_DRAFT, ...savedDraft }
-        : { ...EMPTY_ANALYSIS_DRAFT },
-      lastAutoSavedAt: savedDraft?.updatedAt ?? null,
-      autoSaveStatus: savedDraft && hasNonEmptyDraft({ ...EMPTY_ANALYSIS_DRAFT, ...savedDraft }) ? 'saved' : 'idle',
+      analysisDraft: draft,
+      lastAutoSavedAt: draft.updatedAt,
+      autoSaveStatus: hasNonEmptyDraft(draft) ? 'saved' : 'idle',
       isHydrated: true,
     });
   },
 
   resetUiStorage: async () => {
+    const prevPhotoUri = get().analysisDraft.photoUri;
     await asyncStorageMultiRemove([UI_STORAGE_KEY, ANALYSIS_DRAFT_STORAGE_KEY]);
+    deletePhotoFile(prevPhotoUri);
     set({
       recentSearches: [],
       hasSeenIntro: false,

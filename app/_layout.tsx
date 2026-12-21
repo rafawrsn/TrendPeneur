@@ -116,6 +116,13 @@ export default function RootLayout() {
                     presentation: 'fullScreenModal',
                   }}
                 />
+                <Stack.Screen
+                  name="camera-pick-product"
+                  options={{
+                    headerShown: false,
+                    presentation: 'card',
+                  }}
+                />
 
                 <Stack.Screen
                   name="+not-found"
