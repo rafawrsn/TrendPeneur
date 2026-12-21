@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import {
   CameraView,
   CameraType,
@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function CameraScreen() {
   const router = useRouter();
+  const { photoUri: initialPhotoUri } = useLocalSearchParams<{ photoUri?: string }>();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const toast = useToast();
@@ -64,7 +65,9 @@ export default function CameraScreen() {
   const [isTakingPhoto, setIsTakingPhoto] = useState(false);
 
   // [REQUIREMENT: useState] - Hasil foto yang berhasil ditangkap oleh sensor kamera
-  const [capturedPhotoUri, setCapturedPhotoUri] = useState<string | null>(null);
+  const [capturedPhotoUri, setCapturedPhotoUri] = useState<string | null>(
+    typeof initialPhotoUri === 'string' && initialPhotoUri.length > 0 ? initialPhotoUri : null,
+  );
 
   // Fungsi toggle pergantian sensor kamera (Depan <-> Belakang)
   const toggleCameraFacing = useCallback(() => {
@@ -110,9 +113,12 @@ export default function CameraScreen() {
 
   // Fungsi konfirmasi hasil foto
   const handleUsePhoto = useCallback(() => {
-    toast.show('Foto berhasil disimpan / digunakan!', 'success');
-    router.back();
-  }, [toast, router]);
+    if (!capturedPhotoUri) return;
+    router.replace({
+      pathname: '/camera-pick-product',
+      params: { photoUri: capturedPhotoUri },
+    } as unknown as Href);
+  }, [capturedPhotoUri, router]);
 
   // Fungsi foto ulang
   const handleRetake = useCallback(() => {

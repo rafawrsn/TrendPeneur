@@ -5,11 +5,12 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
+  Image,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ChevronRight, Wallet, Save, RotateCcw } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Wallet, Save, RotateCcw, Trash2 } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -21,6 +22,7 @@ import { useUiStore, hasNonEmptyDraft } from '@/src/stores/ui';
 import { useRequireAuth } from '@/src/hooks/useRequireAuth';
 import { useAppLifecycle } from '@/src/hooks/useAppLifecycle';
 import { getService, ApiError, type Product } from '@/src/api';
+import { CATEGORIES } from '@/src/mock/categories';
 import { getCapitalBandLabel } from '@/src/config/constants';
 import { formatRupiah } from '@/src/utils/format';
 import { useDebounce } from '@/src/hooks/useDebounce';
@@ -43,6 +45,7 @@ export default function NewAnalysisScreen() {
 
   const analysisDraft = useUiStore((s) => s.analysisDraft);
   const updateAnalysisDraft = useUiStore((s) => s.updateAnalysisDraft);
+  const removeDraftPhoto = useUiStore((s) => s.removeDraftPhoto);
   const clearAnalysisDraft = useUiStore((s) => s.clearAnalysisDraft);
   const persistAnalysisDraft = useUiStore((s) => s.persistAnalysisDraft);
 
@@ -74,6 +77,12 @@ export default function NewAnalysisScreen() {
     queryKey: ['trending-analysis'],
     queryFn: () => getService().getTrendingProducts(undefined, 20),
     enabled: debouncedSearch.length < 2,
+  });
+
+  const { data: selectedProduct } = useQuery({
+    queryKey: ['product', selectedSlug],
+    queryFn: ({ signal }) => getService().getProduct(selectedSlug!, signal),
+    enabled: Boolean(selectedSlug),
   });
 
   const handleStart = async () => {
@@ -187,6 +196,56 @@ export default function NewAnalysisScreen() {
             accessibilityLabel="Catatan analisis"
           />
 
+          {(selectedSlug || analysisDraft.photoUri) && (
+            <Card style={styles.selectedProductCard}>
+              {selectedSlug ? (
+                <View style={styles.selectedProductHeader}>
+                  <View style={styles.selectedProductMeta}>
+                    <Text style={styles.selectedProductLabel}>Produk Terpilih</Text>
+                    <Text style={styles.selectedProductName}>
+                      {selectedProduct?.name ?? selectedSlug}
+                    </Text>
+                  </View>
+                  {selectedProduct?.category ? (
+                    <Badge
+                      label={
+                        CATEGORIES.find((c) => c.slug === selectedProduct.category)?.name ??
+                        selectedProduct.category
+                      }
+                      variant="info"
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+
+              {analysisDraft.photoUri ? (
+                <View
+                  style={[
+                    styles.attachedPhotoRow,
+                    selectedSlug ? styles.attachedPhotoRowWithBorder : undefined,
+                  ]}
+                >
+                  <Image
+                    source={{ uri: analysisDraft.photoUri }}
+                    style={styles.attachedPhotoThumb}
+                    resizeMode="cover"
+                    resizeMethod="resize"
+                    accessibilityLabel="Foto terlampir"
+                  />
+                  <Text style={styles.attachedPhotoText}>Foto terlampir</Text>
+                  <Pressable
+                    style={styles.removePhotoBtn}
+                    onPress={removeDraftPhoto}
+                    accessibilityLabel="Hapus foto"
+                    accessibilityRole="button"
+                  >
+                    <Trash2 size={18} color={colors.danger} strokeWidth={2} />
+                  </Pressable>
+                </View>
+              ) : null}
+            </Card>
+          )}
+
           <Text style={styles.listTitle}>
             {debouncedSearch.length >= 2 ? 'Hasil Pencarian' : 'Produk Populer'}
           </Text>
@@ -294,6 +353,59 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.caption,
     fontFamily: typography.fontFamilyMedium,
     color: colors.textMuted,
+  },
+  selectedProductCard: {
+    borderColor: colors.primary,
+    marginBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  selectedProductHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  selectedProductMeta: {
+    flex: 1,
+  },
+  selectedProductLabel: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.primary,
+    marginBottom: 2,
+  },
+  selectedProductName: {
+    fontSize: typography.sizes.bodySmall,
+    fontFamily: typography.fontFamilySemiBold,
+    color: colors.text,
+  },
+  attachedPhotoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  attachedPhotoRowWithBorder: {
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  attachedPhotoThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.small,
+    backgroundColor: colors.border,
+  },
+  attachedPhotoText: {
+    flex: 1,
+    fontSize: typography.sizes.bodySmall,
+    fontFamily: typography.fontFamilyMedium,
+    color: colors.text,
+  },
+  removePhotoBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   listTitle: {
     fontSize: typography.sizes.h3,

@@ -1,10 +1,11 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Sparkles, Lock, Clock, ChevronRight, History, Wallet, FileEdit } from 'lucide-react-native';
+import { Sparkles, Lock, Clock, ChevronRight, History, Wallet, FileEdit, FolderOpen } from 'lucide-react-native';
 import { colors, typography, spacing, radius, shadows } from '@/src/theme/tokens';
 import { useSessionStore } from '@/src/stores/session';
 import { useUiStore, hasNonEmptyDraft } from '@/src/stores/ui';
+import { useBusinessDocumentsStore } from '@/src/stores/documents';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
@@ -20,6 +21,12 @@ export default function AnalystTabScreen() {
   const user = useSessionStore((s) => s.user);
   const capitalBudget = useSessionStore((s) => s.capitalBudget);
   const analysisDraft = useUiStore((s) => s.analysisDraft);
+  const documents = useBusinessDocumentsStore((s) => s.documents);
+  const hydrateDocuments = useBusinessDocumentsStore((s) => s.hydrate);
+
+  useEffect(() => {
+    hydrateDocuments();
+  }, [hydrateDocuments]);
 
   const capitalDisplay = useMemo(
     () =>
@@ -55,6 +62,10 @@ export default function AnalystTabScreen() {
 
   const handleOpenHistory = useCallback(() => {
     router.push('/analysis/history');
+  }, [router]);
+
+  const handleOpenDocuments = useCallback(() => {
+    router.push('/business-documents' as Href);
   }, [router]);
 
   const handleOpenAnalysis = useCallback(
@@ -168,6 +179,26 @@ export default function AnalystTabScreen() {
             <View>
               <Text style={styles.newAnalysisTitle}>Analisis Produk Baru</Text>
               <Text style={styles.newAnalysisDesc}>Pilih produk untuk dianalisis</Text>
+            </View>
+          </View>
+          <ChevronRight size={20} color={colors.textSubtle} strokeWidth={2} />
+        </Pressable>
+
+        <Pressable
+          style={styles.newAnalysisCard}
+          onPress={handleOpenDocuments}
+          accessibilityLabel="Dokumen Bisnis"
+          accessibilityRole="button"
+        >
+          <View style={styles.newAnalysisLeft}>
+            <FolderOpen size={24} color={colors.primary} strokeWidth={2} />
+            <View>
+              <Text style={styles.newAnalysisTitle}>Dokumen Bisnis</Text>
+              <Text style={styles.newAnalysisDesc}>
+                {documents.length > 0
+                  ? `${documents.length} dokumen usaha tersimpan`
+                  : 'Simpan proposal, laporan & lampiran usaha'}
+              </Text>
             </View>
           </View>
           <ChevronRight size={20} color={colors.textSubtle} strokeWidth={2} />

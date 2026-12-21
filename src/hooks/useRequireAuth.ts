@@ -8,14 +8,26 @@ interface RequireAuthOptions {
   returnTo?: string;
 }
 
-export function useRequireAuth(options: RequireAuthOptions = {}) {
-  const { requirePremium = false, redirectTo = '/auth/login', returnTo } = options;
-  const router = useRouter();
+export function useAuthStatus() {
   const user = useSessionStore((s) => s.user);
   const isInitialized = useSessionStore((s) => s.isInitialized);
 
+  return {
+    isAuthenticated: !!user,
+    isPremium: user?.isPremium ?? false,
+    user,
+    isReady: isInitialized,
+  };
+}
+
+export function useRequireAuth(options: RequireAuthOptions = {}) {
+  const { requirePremium = false, redirectTo = '/auth/login', returnTo } = options;
+  const router = useRouter();
+  const authStatus = useAuthStatus();
+  const { user, isReady } = authStatus;
+
   useEffect(() => {
-    if (!isInitialized) return;
+    if (!isReady) return;
     if (!user) {
       const target = returnTo ? `${redirectTo}?returnTo=${encodeURIComponent(returnTo)}` : redirectTo;
       router.replace(target as any);
@@ -24,12 +36,7 @@ export function useRequireAuth(options: RequireAuthOptions = {}) {
     if (requirePremium && !user.isPremium) {
       router.replace('/premium/paywall');
     }
-  }, [user, isInitialized, router, redirectTo, returnTo, requirePremium]);
+  }, [user, isReady, router, redirectTo, returnTo, requirePremium]);
 
-  return {
-    isAuthenticated: !!user,
-    isPremium: user?.isPremium ?? false,
-    user,
-    isReady: isInitialized,
-  };
+  return authStatus;
 }

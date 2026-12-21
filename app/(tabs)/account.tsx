@@ -16,7 +16,6 @@ import {
   Edit3,
   Activity,
   RotateCcw,
-  FolderOpen,
 } from 'lucide-react-native';
 import { colors, typography, spacing, radius } from '@/src/theme/tokens';
 import { useSessionStore } from '@/src/stores/session';
@@ -129,14 +128,6 @@ export default function AccountTabScreen() {
             <Button label="Masuk" onPress={() => router.push('/auth/login')} fullWidth />
             <View style={{ height: spacing.sm }} />
             <Button label="Daftar" onPress={() => router.push('/auth/register')} variant="secondary" fullWidth />
-            <View style={{ height: spacing.sm }} />
-            <Button
-              label="Document Picker"
-              onPress={() => router.push('/document-picker')}
-              variant="ghost"
-              fullWidth
-              icon={<FolderOpen size={18} color={colors.primary} strokeWidth={2} />}
-            />
           </View>
         </ScrollView>
       </View>
@@ -146,7 +137,6 @@ export default function AccountTabScreen() {
   const menuItems = [
     { icon: Wallet, label: 'Modal & Konteks Usaha', onPress: () => router.push('/profile/capital') },
     { icon: Camera, label: 'Sensor Kamera', onPress: () => router.push('/camera') },
-    { icon: FolderOpen, label: 'Document Picker', onPress: () => router.push('/document-picker') },
     { icon: CreditCard, label: 'Status Pembayaran', onPress: () => router.push('/premium/status') },
     { icon: History, label: 'Riwayat Analisis', onPress: () => router.push('/analysis/history') },
     { icon: Bell, label: 'Notifikasi', onPress: () => router.push('/notifications') },
